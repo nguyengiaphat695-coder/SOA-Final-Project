@@ -1,0 +1,32 @@
+import uuid
+import httpx
+from fastapi import status
+from app.config import get_settings
+from app.exceptions import AppException
+
+
+async def sync_order_delivery_result(order_id: uuid.UUID, delivery_status: str) -> None:
+    settings = get_settings()
+    url = f"{settings.order_service_url}/internal/orders/{order_id}/delivery-result"
+    headers = {"X-Internal-Token": settings.internal_service_token}
+    timeout = httpx.Timeout(8.0, connect=3.0)
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(url, json={"status": delivery_status}, headers=headers)
+    except httpx.TimeoutException:
+        raise AppException(status.HTTP_504_GATEWAY_TIMEOUT, "ORDER_SERVICE_TIMEOUT", "Order Service phản hồi quá thời gian chờ")
+    except httpx.RequestError:
+        raise AppException(status.HTTP_503_SERVICE_UNAVAILABLE, "ORDER_SERVICE_UNAVAILABLE", "Không thể kết nối tới Order Service")
+
+    if response.status_code >= 500:
+        raise AppException(status.HTTP_502_BAD_GATEWAY, "ORDER_SERVICE_ERROR", "Order Service gặp lỗi khi đồng bộ giao hàng")
+    if response.status_code >= 400:
+        detail = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+        err = detail.get("error", {}) if isinstance(detail, dict) else {}
+        raise AppException(
+            response.status_code,
+            err.get("code", "ORDER_SYNC_FAILED"),
+            err.get("message", "Không thể đồng bộ trạng thái đơn hàng"),
+            err.get("details"),
+        )

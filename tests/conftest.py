@@ -1,0 +1,227 @@
+import hashlib
+import hmac
+import os
+import secrets
+import urllib.parse
+import uuid
+from pathlib import Path
+from typing import Callable
+import httpx
+import pytest
+
+
+def load_env_defaults() -> dict[str, str]:
+    values: dict[str, str] = {}
+    env_path = Path(os.getenv("TEST_ENV_FILE") or Path(__file__).resolve().parent.parent / ".env")
+    if not env_path.exists():
+        return values
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        values[k.strip()] = v.strip()
+    return values
+
+
+ENV_FILE = load_env_defaults()
+
+
+def get_config(key: str, default: str) -> str:
+    return os.getenv(key) or ENV_FILE.get(key) or default
+
+
+def sign_vnpay_params(params: dict[str, str], secret: str) -> str:
+    filtered = {
+        k: str(v)
+        for k, v in params.items()
+        if k.startswith("vnp_") and k not in {"vnp_SecureHash", "vnp_SecureHashType"} and v is not None and v != ""
+    }
+    sorted_items = sorted(filtered.items(), key=lambda x: x[0])
+    hash_data = "&".join(f"{k}={urllib.parse.quote_plus(v)}" for k, v in sorted_items)
+    return hmac.new(secret.encode("utf-8"), hash_data.encode("utf-8"), hashlib.sha512).hexdigest()
+
+
+def parse_vnpay_payment_url(payment_url: str) -> dict[str, str]:
+    parsed = urllib.parse.urlparse(payment_url)
+    qs = urllib.parse.parse_qs(parsed.query)
+    return {k: v[0] for k, v in qs.items() if v}
+
+
+@pytest.fixture(scope="session")
+def gateway_url() -> str:
+    return get_config("GATEWAY_BASE_URL", "http://localhost:8080").rstrip("/")
+
+
+@pytest.fixture(scope="session")
+def vnpay_secret() -> str:
+    secret = get_config("VNPAY_HASH_SECRET", "")
+    if not secret or secret.upper().startswith("YOUR_"):
+        pytest.skip("VNPAY_HASH_SECRET chua duoc cau hinh")
+    return secret
+
+
+@pytest.fixture(scope="session")
+def http_client(gateway_url: str) -> httpx.Client:
+    with httpx.Client(base_url=gateway_url, timeout=15.0) as client:
+        try:
+            resp = client.get("/gateway/health")
+        except httpx.HTTPError as exc:
+            pytest.fail(f"Khong the ket noi API Gateway tai {gateway_url}: {exc}")
+        assert resp.status_code == 200, f"Gateway health tra ve {resp.status_code}: {resp.text}"
+        yield client
+
+
+@pytest.fixture(scope="session")
+def admin_headers(http_client: httpx.Client) -> dict[str, str]:
+    admin_password = get_config("SEED_ADMIN_PASSWORD", "")
+    if not admin_password:
+        pytest.fail("Thieu SEED_ADMIN_PASSWORD trong .env hoac bien moi truong")
+    resp = http_client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@bookstore3p.vn", "password": admin_password},
+    )
+    assert resp.status_code == 200, f"Dang nhap admin that bai: {resp.text}"
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(scope="session")
+def customer_factory(http_client: httpx.Client) -> Callable[[], tuple[dict, dict[str, str]]]:
+    def _create_customer() -> tuple[dict, dict[str, str]]:
+        suffix = uuid.uuid4().hex[:10]
+        email = f"e2e_{suffix}@test.bookstore3p.vn"
+        password = secrets.token_urlsafe(18)
+        reg = http_client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": f"Khach Thu Nghiem {suffix[:4]}",
+                "email": email,
+                "phone": f"09{uuid.uuid4().int % 100000000:08d}",
+                "password": password,
+            },
+        )
+        assert reg.status_code == 201, f"Dang ky khach that bai: {reg.text}"
+        login = http_client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login.status_code == 200, f"Dang nhap khach that bai: {login.text}"
+        data = login.json()
+        return data["user"], {"Authorization": f"Bearer {data['access_token']}"}
+
+    return _create_customer
+
+
+@pytest.fixture(scope="session")
+def catalog_refs(http_client: httpx.Client) -> tuple[str, str]:
+    cats = http_client.get("/api/v1/categories")
+    pubs = http_client.get("/api/v1/publishers")
+    assert cats.status_code == 200 and len(cats.json()) > 0
+    assert pubs.status_code == 200 and len(pubs.json()) > 0
+    return cats.json()[0]["id"], pubs.json()[0]["id"]
+
+
+@pytest.fixture(scope="session")
+def book_factory(
+    http_client: httpx.Client,
+    admin_headers: dict[str, str],
+    catalog_refs: tuple[str, str],
+) -> Callable[..., dict]:
+    cat_id, pub_id = catalog_refs
+
+    def _create_book(
+        stock_quantity: int = 20,
+        original_price: int = 120000,
+        sale_price: int = 100000,
+        is_featured: bool = False,
+    ) -> dict:
+        token = uuid.uuid4().hex[:8].upper()
+        isbn = f"978604{uuid.uuid4().int % 10000000:07d}"
+        resp = http_client.post(
+            "/api/v1/books",
+            headers=admin_headers,
+            json={
+                "isbn": isbn,
+                "title": f"Sach Kiem Thu E2E {token}",
+                "author": "Tac Gia Kiem Thu",
+                "category_id": cat_id,
+                "publisher_id": pub_id,
+                "publish_year": 2025,
+                "pages": 240,
+                "weight_grams": 300,
+                "original_price": original_price,
+                "sale_price": sale_price,
+                "stock_quantity": stock_quantity,
+                "cover_url": "/assets/covers/de-men-phieu-luu-ky.svg",
+                "description": f"Mo ta sach kiem thu {token}",
+                "is_featured": is_featured,
+            },
+        )
+        assert resp.status_code == 201, f"Tao sach test that bai: {resp.text}"
+        return resp.json()
+
+    return _create_book
+
+
+@pytest.fixture(scope="session")
+def vnpay_order_factory(http_client: httpx.Client) -> Callable[[dict[str, str], str, int, dict[str, str]], dict]:
+    def _create(
+        cust_headers: dict[str, str],
+        book_id: str,
+        quantity: int,
+        shipping_address: dict[str, str],
+    ) -> dict:
+        add_res = http_client.post(
+            "/api/v1/cart/items",
+            headers=cust_headers,
+            json={"book_id": book_id, "quantity": quantity},
+        )
+        assert add_res.status_code == 200
+        order_res = http_client.post(
+            "/api/v1/orders",
+            headers={**cust_headers, "Idempotency-Key": f"vnp-{uuid.uuid4().hex}"},
+            json={"shipping_address": shipping_address, "payment_method": "VNPAY"},
+        )
+        assert order_res.status_code == 201
+        order = order_res.json()
+        assert order["status"] == "PENDING_PAYMENT"
+        assert order["payment_url"]
+        return order
+
+    return _create
+
+
+@pytest.fixture(scope="session")
+def vnpay_callback_builder(vnpay_secret: str) -> Callable[[str, str, str], dict[str, str]]:
+    def _build(payment_url: str, response_code: str, txn_status: str) -> dict[str, str]:
+        base = parse_vnpay_payment_url(payment_url)
+        params = {
+            "vnp_TmnCode": base["vnp_TmnCode"],
+            "vnp_Amount": base["vnp_Amount"],
+            "vnp_BankCode": "NCB",
+            "vnp_BankTranNo": f"VNP{uuid.uuid4().hex[:8].upper()}",
+            "vnp_CardType": "ATM",
+            "vnp_OrderInfo": base["vnp_OrderInfo"],
+            "vnp_PayDate": "20261126185500",
+            "vnp_ResponseCode": response_code,
+            "vnp_TransactionNo": f"14{uuid.uuid4().int % 1000000:06d}",
+            "vnp_TransactionStatus": txn_status,
+            "vnp_TxnRef": base["vnp_TxnRef"],
+        }
+        params["vnp_SecureHash"] = sign_vnpay_params(params, vnpay_secret)
+        return params
+
+    return _build
+
+
+@pytest.fixture
+def shipping_address_hcm() -> dict[str, str]:
+    return {
+        "recipient_name": "Nguyen Van A",
+        "recipient_phone": "0901234567",
+        "province": "TP. Hồ Chí Minh",
+        "district": "Quận 7",
+        "ward": "Phường Tân Phong",
+        "street_address": "19 Nguyễn Hữu Thọ",
+    }

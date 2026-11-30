@@ -1,0 +1,239 @@
+<mxfile host="app.diagrams.net" agent="BookStore3P">
+  <diagram id="erd-bookstore3p" name="ERD - 5 Databases BookStore3P">
+    <mxGraphModel dx="2715" dy="1406" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2300" pageHeight="1380" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="erd-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1B2A4A;" value="ERD — NĂM DATABASE (BOOKSTORE3P)" vertex="1">
+          <mxGeometry height="36" width="2120" x="60" y="18" as="geometry" />
+        </mxCell>
+        <mxCell id="col-auth" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;align=center;fillColor=#F8F9FA;strokeColor=#6C757D;strokeWidth=1.5;fontStyle=1;fontSize=14;fontColor=#343A40;spacingTop=8;" value="auth_db — Auth &amp; User Service" vertex="1">
+          <mxGeometry height="1140" width="340" x="60" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-users" parent="col-auth" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#E9ECEF;strokeColor=#495057;fontSize=12;rounded=0;collapsible=0;" value="USERS" vertex="1">
+          <mxGeometry height="235" width="290" x="20" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-users-body" parent="tbl-users" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;full_name : VARCHAR(120) [NN]&lt;br&gt;email : VARCHAR(150) [NN, UQ]&lt;br&gt;phone : VARCHAR(20)&lt;br&gt;password_hash : VARCHAR(255) [NN]&lt;br&gt;role : VARCHAR(20) [NN]&lt;br&gt;is_active : BOOLEAN [NN]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;br&gt;updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;UNIQUE(email)&lt;br&gt;CHECK role IN (&#39;customer&#39;, &#39;admin&#39;)" vertex="1">
+          <mxGeometry height="207" width="290" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-addresses" parent="col-auth" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#E9ECEF;strokeColor=#495057;fontSize=12;rounded=0;collapsible=0;" value="ADDRESSES" vertex="1">
+          <mxGeometry height="270" width="290" x="20" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-addresses-body" parent="tbl-addresses" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;FK user_id : UUID [NN]&lt;br&gt;recipient_name : VARCHAR(120) [NN]&lt;br&gt;recipient_phone : VARCHAR(20) [NN]&lt;br&gt;province : VARCHAR(100) [NN]&lt;br&gt;district : VARCHAR(100) [NN]&lt;br&gt;ward : VARCHAR(100) [NN]&lt;br&gt;street_address : VARCHAR(255) [NN]&lt;br&gt;is_default : BOOLEAN [NN]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;br&gt;updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;ON DELETE CASCADE (user_id)&lt;br&gt;Tối đa một địa chỉ mặc định / user" vertex="1">
+          <mxGeometry height="242" width="290" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-users-addr" edge="1" parent="col-auth" source="tbl-users" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#495057;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#F8F9FA;exitX=1;exitY=0.2;exitDx=0;exitDy=0;entryX=1;entryY=0.2;entryDx=0;entryDy=0;" target="tbl-addresses" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="328" y="97" />
+              <mxPoint x="328" y="394" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="col-catalog" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;align=center;fillColor=#FFF5F5;strokeColor=#C92127;strokeWidth=1.5;fontStyle=1;fontSize=14;fontColor=#9B1B1F;spacingTop=8;" value="catalog_db — Catalog &amp; Inventory Service" vertex="1">
+          <mxGeometry height="1140" width="360" x="480" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-categories" parent="col-catalog" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#FFE3E3;strokeColor=#C92127;fontSize=12;rounded=0;collapsible=0;" value="CATEGORIES" vertex="1">
+          <mxGeometry height="145" width="305" x="20" y="105" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-categories-body" parent="tbl-categories" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;name : VARCHAR(100) [NN, UQ]&lt;br&gt;slug : VARCHAR(120) [NN, UQ]&lt;br&gt;description : TEXT&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;hr&gt;UNIQUE(name), UNIQUE(slug)" vertex="1">
+          <mxGeometry height="117" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-publishers" parent="col-catalog" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#FFE3E3;strokeColor=#C92127;fontSize=12;rounded=0;collapsible=0;" value="PUBLISHERS" vertex="1">
+          <mxGeometry height="145" width="305" x="20" y="268" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-publishers-body" parent="tbl-publishers" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;name : VARCHAR(150) [NN, UQ]&lt;br&gt;slug : VARCHAR(160) [NN, UQ]&lt;br&gt;country : VARCHAR(80) [NN]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;hr&gt;UNIQUE(name), UNIQUE(slug)" vertex="1">
+          <mxGeometry height="117" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-books" parent="col-catalog" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#FFE3E3;strokeColor=#C92127;fontSize=12;rounded=0;collapsible=0;" value="BOOKS" vertex="1">
+          <mxGeometry height="395" width="305" x="20" y="432" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-books-body" parent="tbl-books" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;isbn : VARCHAR(20) [NN, UQ]&lt;br&gt;title : VARCHAR(255) [NN]&lt;br&gt;slug : VARCHAR(280) [NN, UQ]&lt;br&gt;author : VARCHAR(150) [NN]&lt;br&gt;FK category_id : UUID [NN]&lt;br&gt;FK publisher_id : UUID [NN]&lt;br&gt;publish_year : INTEGER&lt;br&gt;pages : INTEGER&lt;br&gt;weight_grams : INTEGER [NN]&lt;br&gt;original_price : INTEGER [NN]&lt;br&gt;sale_price : INTEGER [NN]&lt;br&gt;stock_quantity : INTEGER [NN]&lt;br&gt;cover_url : VARCHAR(500)&lt;br&gt;description : TEXT&lt;br&gt;is_featured : BOOLEAN [NN]&lt;br&gt;is_active : BOOLEAN [NN]&lt;br&gt;created_at / updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;CHECK sale_price &amp;lt;= original_price&lt;br&gt;CHECK stock_quantity &amp;gt;= 0" vertex="1">
+          <mxGeometry height="367" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-inv-logs" parent="col-catalog" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#FFE3E3;strokeColor=#C92127;fontSize=12;rounded=0;collapsible=0;" value="INVENTORY_LOGS" vertex="1">
+          <mxGeometry height="205" width="305" x="20" y="850" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-inv-logs-body" parent="tbl-inv-logs" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;FK book_id : UUID [NN]&lt;br&gt;reference_code : VARCHAR(80)&lt;br&gt;change_amount : INTEGER [NN]&lt;br&gt;action_type : VARCHAR(30) [NN]&lt;br&gt;stock_before : INTEGER [NN]&lt;br&gt;stock_after : INTEGER [NN]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;hr&gt;RESERVE / RELEASE / ADMIN_ADJUST" vertex="1">
+          <mxGeometry height="177" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-cat-books" edge="1" parent="col-catalog" source="tbl-categories" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#C92127;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFF5F5;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=1;entryY=0.35;entryDx=0;entryDy=0;" target="tbl-books" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="348" y="148" />
+              <mxPoint x="348" y="570" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk-pub-books" edge="1" parent="col-catalog" source="tbl-publishers" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#C92127;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFF5F5;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=1;entryY=0.45;entryDx=0;entryDy=0;" target="tbl-books" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="336" y="319" />
+              <mxPoint x="336" y="610" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk-books-inv" edge="1" parent="col-catalog" source="tbl-books" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#C92127;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFF5F5;exitX=1;exitY=0.8;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;" target="tbl-inv-logs" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="748" />
+              <mxPoint x="340" y="911" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="col-order" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;align=center;fillColor=#F0F7FF;strokeColor=#1C7ED6;strokeWidth=1.5;fontStyle=1;fontSize=14;fontColor=#1864AB;spacingTop=8;" value="order_db — Cart &amp; Order Service" vertex="1">
+          <mxGeometry height="1140" width="380" x="920" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-carts" parent="col-order" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D0EBFF;strokeColor=#1C7ED6;fontSize=12;rounded=0;collapsible=0;" value="CARTS" vertex="1">
+          <mxGeometry height="120" width="320" x="20" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-carts-body" parent="tbl-carts" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;REF user_id : UUID [NN, UQ]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;br&gt;updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;UNIQUE(user_id)" vertex="1">
+          <mxGeometry height="92" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-cart-items" parent="col-order" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D0EBFF;strokeColor=#1C7ED6;fontSize=12;rounded=0;collapsible=0;" value="CART_ITEMS" vertex="1">
+          <mxGeometry height="150" width="320" x="20" y="182" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-cart-items-body" parent="tbl-cart-items" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;FK cart_id : UUID [NN]&lt;br&gt;REF book_id : UUID [NN]&lt;br&gt;quantity : INTEGER [NN]&lt;br&gt;created_at / updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;UNIQUE(cart_id, book_id) • CHECK quantity &amp;gt; 0" vertex="1">
+          <mxGeometry height="122" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-orders" parent="col-order" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D0EBFF;strokeColor=#1C7ED6;fontSize=12;rounded=0;collapsible=0;" value="ORDERS" vertex="1">
+          <mxGeometry height="355" width="320" x="20" y="348" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-orders-body" parent="tbl-orders" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;order_code : VARCHAR(32) [NN, UQ]&lt;br&gt;REF user_id : UUID [NN]&lt;br&gt;status : VARCHAR(30) [NN]&lt;br&gt;payment_method : VARCHAR(20) [NN]&lt;br&gt;payment_status : VARCHAR(20) [NN]&lt;br&gt;subtotal : INTEGER [NN]&lt;br&gt;shipping_fee : INTEGER [NN]&lt;br&gt;total_amount : INTEGER [NN]&lt;br&gt;recipient_name / recipient_phone : VARCHAR&lt;br&gt;province / district / ward / street_address&lt;br&gt;cancel_reason : TEXT&lt;br&gt;inventory_released : BOOLEAN [NN]&lt;br&gt;created_at / updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;PENDING_PAYMENT / CONFIRMED / PROCESSING&lt;br&gt;SHIPPING / DELIVERED / CANCELLED" vertex="1">
+          <mxGeometry height="327" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-order-items" parent="col-order" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D0EBFF;strokeColor=#1C7ED6;fontSize=12;rounded=0;collapsible=0;" value="ORDER_ITEMS" vertex="1">
+          <mxGeometry height="200" width="320" x="20" y="718" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-order-items-body" parent="tbl-order-items" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;FK order_id : UUID [NN]&lt;br&gt;REF book_id : UUID [NN]&lt;br&gt;book_title_snapshot : VARCHAR(255) [NN]&lt;br&gt;book_isbn_snapshot : VARCHAR(20) [NN]&lt;br&gt;book_cover_snapshot : VARCHAR(500)&lt;br&gt;unit_price : INTEGER [NN]&lt;br&gt;quantity : INTEGER [NN]&lt;br&gt;line_total : INTEGER [NN]&lt;hr&gt;ON DELETE CASCADE (order_id)" vertex="1">
+          <mxGeometry height="172" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-idem" parent="col-order" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D0EBFF;strokeColor=#1C7ED6;fontSize=12;rounded=0;collapsible=0;" value="IDEMPOTENCY_KEYS" vertex="1">
+          <mxGeometry height="190" width="320" x="20" y="932" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-idem-body" parent="tbl-idem" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;REF user_id : UUID [NN]&lt;br&gt;idempotency_key : VARCHAR(128) [NN]&lt;br&gt;request_hash : VARCHAR(64) [NN]&lt;br&gt;status : VARCHAR(20) [NN]&lt;br&gt;order_id : UUID&lt;br&gt;response_status : INTEGER&lt;br&gt;response_body : JSONB&lt;br&gt;created_at / expires_at : TIMESTAMPTZ [NN]&lt;hr&gt;UNIQUE(user_id, idempotency_key)" vertex="1">
+          <mxGeometry height="162" width="320" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-carts-items" edge="1" parent="col-order" source="tbl-carts" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#1C7ED6;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#F0F7FF;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=1;entryY=0.35;entryDx=0;entryDy=0;" target="tbl-cart-items" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="87" />
+              <mxPoint x="360" y="234" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk-orders-items" edge="1" parent="col-order" source="tbl-orders" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#1C7ED6;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#F0F7FF;exitX=1;exitY=0.8;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" target="tbl-order-items" value="1 : 1..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="632" />
+              <mxPoint x="360" y="768" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="col-shipping" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;align=center;fillColor=#EBFBEE;strokeColor=#2F9E44;strokeWidth=1.5;fontStyle=1;fontSize=14;fontColor=#2B8A3E;spacingTop=8;" value="shipping_db — Shipping Service" vertex="1">
+          <mxGeometry height="1140" width="360" x="1380" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-shipments" parent="col-shipping" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D3F9D8;strokeColor=#2F9E44;fontSize=12;rounded=0;collapsible=0;" value="SHIPMENTS" vertex="1">
+          <mxGeometry height="370" width="305" x="20" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-shipments-body" parent="tbl-shipments" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;tracking_code : VARCHAR(40) [NN, UQ]&lt;br&gt;REF order_id : UUID [NN, UQ]&lt;br&gt;order_code : VARCHAR(32) [NN]&lt;br&gt;REF user_id : UUID [NN]&lt;br&gt;carrier_name : VARCHAR(80) [NN]&lt;br&gt;recipient_name / recipient_phone&lt;br&gt;province : VARCHAR(100) [NN]&lt;br&gt;full_address : VARCHAR(500) [NN]&lt;br&gt;zone : VARCHAR(30) [NN]&lt;br&gt;shipping_fee : INTEGER [NN]&lt;br&gt;status : VARCHAR(30) [NN]&lt;br&gt;estimated_delivery_date : DATE&lt;br&gt;delivered_at : TIMESTAMPTZ&lt;br&gt;created_at / updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;READY_TO_SHIP / PICKED_UP / IN_TRANSIT&lt;br&gt;OUT_FOR_DELIVERY / DELIVERED / RETURNED / CANCELLED" vertex="1">
+          <mxGeometry height="342" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-tracking" parent="col-shipping" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#D3F9D8;strokeColor=#2F9E44;fontSize=12;rounded=0;collapsible=0;" value="TRACKING_EVENTS" vertex="1">
+          <mxGeometry height="190" width="305" x="20" y="545" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-tracking-body" parent="tbl-tracking" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;FK shipment_id : UUID [NN]&lt;br&gt;status : VARCHAR(30) [NN]&lt;br&gt;location : VARCHAR(150)&lt;br&gt;description : VARCHAR(255) [NN]&lt;br&gt;created_by : VARCHAR(30) [NN]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;hr&gt;ON DELETE CASCADE (shipment_id)" vertex="1">
+          <mxGeometry height="162" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-ship-track" edge="1" parent="col-shipping" source="tbl-shipments" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#2F9E44;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#EBFBEE;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;" target="tbl-tracking" value="1 : 1..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="342" y="407" />
+              <mxPoint x="342" y="602" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="col-payment" parent="1" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;align=center;fillColor=#FFF9DB;strokeColor=#E67700;strokeWidth=1.5;fontStyle=1;fontSize=14;fontColor=#D9480F;spacingTop=8;" value="payment_db — Payment Service" vertex="1">
+          <mxGeometry height="1140" width="360" x="1820" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-payments" parent="col-payment" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#FFEC99;strokeColor=#E67700;fontSize=12;rounded=0;collapsible=0;" value="PAYMENTS" vertex="1">
+          <mxGeometry height="330" width="305" x="20" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-payments-body" parent="tbl-payments" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;txn_ref : VARCHAR(64) [NN, UQ]&lt;br&gt;REF order_id : UUID [NN]&lt;br&gt;order_code : VARCHAR(32) [NN]&lt;br&gt;REF user_id : UUID [NN]&lt;br&gt;method : VARCHAR(20) [NN]&lt;br&gt;amount : INTEGER [NN]&lt;br&gt;status : VARCHAR(20) [NN]&lt;br&gt;idempotency_key : VARCHAR(128) [UQ]&lt;br&gt;vnp_transaction_no : VARCHAR(64)&lt;br&gt;vnp_bank_code / vnp_response_code&lt;br&gt;payment_url : TEXT&lt;br&gt;paid_at : TIMESTAMPTZ&lt;br&gt;created_at / updated_at : TIMESTAMPTZ [NN]&lt;hr&gt;PENDING / COD_PENDING / PAID / FAILED / CANCELLED" vertex="1">
+          <mxGeometry height="302" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-pay-logs" parent="col-payment" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=28;fillColor=#FFEC99;strokeColor=#E67700;fontSize=12;rounded=0;collapsible=0;" value="PAYMENT_LOGS" vertex="1">
+          <mxGeometry height="175" width="305" x="20" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl-pay-logs-body" parent="tbl-pay-logs" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;whiteSpace=wrap;rounded=0;fontSize=11;" value="PK id : UUID&lt;br&gt;FK payment_id : UUID [NN]&lt;br&gt;event_type : VARCHAR(40) [NN]&lt;br&gt;raw_payload : JSONB&lt;br&gt;is_valid_signature : BOOLEAN [NN]&lt;br&gt;created_at : TIMESTAMPTZ [NN]&lt;hr&gt;CREATE_URL / RETURN / IPN / COD_CONFIRM" vertex="1">
+          <mxGeometry height="147" width="305" y="28" as="geometry" />
+        </mxCell>
+        <mxCell id="fk-pay-logs" edge="1" parent="col-payment" source="tbl-payments" style="endArrow=none;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#E67700;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFF9DB;exitX=1;exitY=0.85;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;" target="tbl-pay-logs" value="1 : 1..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="342" y="620" />
+              <mxPoint x="342" y="772" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ref-users-carts" edge="1" parent="1" source="tbl-users" style="endArrow=none;dashed=1;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#495057;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.35;exitDx=0;exitDy=0;entryX=0;entryY=0.45;entryDx=0;entryDy=0;jumpStyle=arc;" target="tbl-carts" value="1 : 0..1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="435" y="202" />
+              <mxPoint x="435" y="135" />
+              <mxPoint x="880" y="135" />
+              <mxPoint x="880" y="169" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ref-users-orders" edge="1" parent="1" source="tbl-users" style="endArrow=none;dashed=1;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#495057;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.55;exitDx=0;exitDy=0;entryX=0;entryY=0.2;entryDx=0;entryDy=0;jumpStyle=arc;" target="tbl-orders" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="455" y="249" />
+              <mxPoint x="455" y="152" />
+              <mxPoint x="862" y="152" />
+              <mxPoint x="862" y="489" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ref-books-cartitems" edge="1" parent="1" source="tbl-books" style="endArrow=none;dashed=1;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#C92127;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.15;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;jumpStyle=arc;" target="tbl-cart-items" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="880" y="561" />
+              <mxPoint x="880" y="327" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ref-books-orderitems" edge="1" parent="1" source="tbl-books" style="endArrow=none;dashed=1;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#C92127;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.85;exitDx=0;exitDy=0;entryX=0;entryY=0.35;entryDx=0;entryDy=0;jumpStyle=arc;" target="tbl-order-items" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="885" y="838" />
+              <mxPoint x="885" y="858" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ref-orders-shipments" edge="1" parent="1" source="tbl-orders" style="endArrow=none;dashed=1;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#2F9E44;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;jumpStyle=arc;" target="tbl-shipments" value="1 : 0..1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1340" y="507" />
+              <mxPoint x="1340" y="292" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ref-orders-payments" edge="1" parent="1" source="tbl-orders" style="endArrow=none;dashed=1;html=1;rounded=0;edgeStyle=orthogonalEdgeStyle;strokeColor=#E67700;strokeWidth=1.4;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;jumpStyle=arc;" target="tbl-payments" value="1 : 0..N">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1340" y="666" />
+              <mxPoint x="1340" y="855" />
+              <mxPoint x="1780" y="855" />
+              <mxPoint x="1780" y="492" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="erd-note" parent="1" style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;darkOpacity=0.05;size=16;align=left;verticalAlign=middle;spacingLeft=16;spacingRight=16;fillColor=#F8FAFC;strokeColor=#94A3B8;fontSize=12;fontColor=#1E293B;" value="PK: khóa chính. FK: khóa ngoại vật lý trong cùng database. REF: tham chiếu logic xuyên service. NN: NOT NULL. UQ: UNIQUE.&lt;br&gt;Đường liền: FK vật lý trong cùng database; đường nét đứt: tham chiếu logic kiểm tra qua REST API. Tiền tệ là VNĐ nguyên (INTEGER), thời gian UTC (TIMESTAMPTZ).&lt;br&gt;ORDERS lưu snapshot địa chỉ và ORDER_ITEMS lưu snapshot sách tại thời điểm mua; cờ inventory_released bảo đảm hoàn kho bù trừ đúng một lần.&lt;br&gt;SHIPMENTS.user_id, PAYMENTS.user_id và IDEMPOTENCY_KEYS.user_id cũng là tham chiếu logic REF tới auth_db.USERS.id." vertex="1">
+          <mxGeometry height="115" width="2120" x="60" y="1230" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

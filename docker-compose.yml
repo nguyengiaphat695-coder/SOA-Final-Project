@@ -1,0 +1,281 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bookstore-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bookstore_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-auth_db}
+      AUTH_DB_USER: ${AUTH_DB_USER:-auth_user}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-catalog_user}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      ORDER_DB_NAME: ${ORDER_DB_NAME:-order_db}
+      ORDER_DB_USER: ${ORDER_DB_USER:-order_user}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      SHIPPING_DB_NAME: ${SHIPPING_DB_NAME:-shipping_db}
+      SHIPPING_DB_USER: ${SHIPPING_DB_USER:-shipping_user}
+      SHIPPING_DB_PASSWORD: ${SHIPPING_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${PAYMENT_DB_USER:-payment_user}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bookstore_admin} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - bookstore_net
+
+  auth-service:
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile
+    container_name: bookstore-auth-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: auth-service
+      SERVICE_PORT: 8001
+      DATABASE_URL: postgresql+asyncpg://${AUTH_DB_USER:-auth_user}:${AUTH_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${AUTH_DB_NAME:-auth_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  catalog-service:
+    build:
+      context: ./services/catalog-service
+      dockerfile: Dockerfile
+    container_name: bookstore-catalog-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: catalog-service
+      SERVICE_PORT: 8002
+      DATABASE_URL: postgresql+asyncpg://${CATALOG_DB_USER:-catalog_user}:${CATALOG_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${CATALOG_DB_NAME:-catalog_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  order-service:
+    build:
+      context: ./services/order-service
+      dockerfile: Dockerfile
+    container_name: bookstore-order-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: order-service
+      SERVICE_PORT: 8003
+      DATABASE_URL: postgresql+asyncpg://${ORDER_DB_USER:-order_user}:${ORDER_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${ORDER_DB_NAME:-order_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+      CATALOG_SERVICE_URL: http://catalog-service:8002
+      SHIPPING_SERVICE_URL: http://shipping-service:8004
+      PAYMENT_SERVICE_URL: http://payment-service:8005
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  shipping-service:
+    build:
+      context: ./services/shipping-service
+      dockerfile: Dockerfile
+    container_name: bookstore-shipping-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: shipping-service
+      SERVICE_PORT: 8004
+      DATABASE_URL: postgresql+asyncpg://${SHIPPING_DB_USER:-shipping_user}:${SHIPPING_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${SHIPPING_DB_NAME:-shipping_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+      ORDER_SERVICE_URL: http://order-service:8003
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  payment-service:
+    build:
+      context: ./services/payment-service
+      dockerfile: Dockerfile
+    container_name: bookstore-payment-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: payment-service
+      SERVICE_PORT: 8005
+      DATABASE_URL: postgresql+asyncpg://${PAYMENT_DB_USER:-payment_user}:${PAYMENT_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${PAYMENT_DB_NAME:-payment_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+      ORDER_SERVICE_URL: http://order-service:8003
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-${PUBLIC_BASE_URL:-http://localhost:8080}/payment-result.html}
+      VNPAY_IPN_URL: ${VNPAY_IPN_URL:-${PUBLIC_BASE_URL:-http://localhost:8080}/api/v1/payments/vnpay/ipn}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8005/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: infra/nginx/Dockerfile
+    container_name: bookstore-api-gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      shipping-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/gateway/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  nginx-exporter:
+    build:
+      context: .
+      dockerfile: infra/prometheus/nginx-exporter.Dockerfile
+    container_name: bookstore-nginx-exporter
+    restart: unless-stopped
+    command:
+      - --nginx.scrape-uri=http://api-gateway:8081/stub_status
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9113/metrics >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: bookstore-prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      shipping-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      api-gateway:
+        condition: service_healthy
+      nginx-exporter:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: bookstore-grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+volumes:
+  postgres_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  bookstore_net:
+    name: bookstore_net
+    driver: bridge

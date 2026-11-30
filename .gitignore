@@ -1,0 +1,67 @@
+.env
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.log
+SAMPLE & RUBRICS/
+
+# Local configuration and private keys
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Dependency and IDE caches
+node_modules/
+.idea/
+.vs/
+.vscode/
+*.suo
+.mypy_cache/
+.ruff_cache/
+
+# Temporary files and runtime logs
+tmp/
+temp/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+logs/
+*.log.*
+
+# Local databases and backups
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.dump.sql
+*.backup.sql
+dump.sql
+backup.sql
+dumps/
+*.pgdump
+*.sql.gz
+*.sql.zip
+*.bak
+
+# Generated builds and test output
+build/
+dist/
+htmlcov/
+coverage/
+.coverage
+.coverage.*

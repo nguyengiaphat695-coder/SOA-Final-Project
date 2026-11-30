@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kết quả thanh toán — BookStore3P</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col bg-[#F0F0F0] text-gray-800">
+  <div id="app-header"></div>
+
+  <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-10">
+    <section id="result-loading" class="bg-white rounded-2xl p-10 border border-gray-200 shadow-sm text-center space-y-3">
+      <div class="w-12 h-12 rounded-full border-4 border-red-100 border-t-[#C92127] animate-spin mx-auto"></div>
+      <h1 class="text-lg font-extrabold text-gray-900">Đang xác thực giao dịch VNPay...</h1>
+      <p class="text-sm text-gray-500">Vui lòng không đóng trình duyệt trong khi hệ thống kiểm tra chữ ký điện tử.</p>
+    </section>
+
+    <section id="result-card" class="hidden bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-sm space-y-6">
+      <div class="text-center space-y-2">
+        <div id="result-icon" class="w-16 h-16 rounded-full mx-auto flex items-center justify-center"></div>
+        <h1 id="result-title" class="text-2xl font-extrabold text-gray-900"></h1>
+        <p id="result-message" class="text-sm text-gray-600"></p>
+      </div>
+
+      <div class="bg-gray-50 rounded-2xl p-5 border border-gray-200 space-y-2.5 text-sm">
+        <div class="flex justify-between gap-4">
+          <span class="text-gray-500">Mã đơn hàng</span>
+          <span id="res-order-code" class="font-mono font-bold text-gray-900">—</span>
+        </div>
+        <div class="flex justify-between gap-4">
+          <span class="text-gray-500">Mã giao dịch hệ thống</span>
+          <span id="res-txn-ref" class="font-mono font-semibold text-gray-800">—</span>
+        </div>
+        <div class="flex justify-between gap-4">
+          <span class="text-gray-500">Mã giao dịch VNPay</span>
+          <span id="res-vnp-no" class="font-mono font-semibold text-gray-800">—</span>
+        </div>
+        <div class="flex justify-between gap-4">
+          <span class="text-gray-500">Mã phản hồi VNPay</span>
+          <span id="res-vnp-code" class="font-mono font-semibold text-gray-800">—</span>
+        </div>
+        <div class="flex justify-between gap-4 pt-2 border-t border-gray-200">
+          <span class="font-bold text-gray-800">Số tiền thanh toán</span>
+          <span id="res-amount" class="font-black text-lg text-[#C92127]">—</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <a href="/orders.html" class="py-3 px-4 rounded-xl bg-[#C92127] hover:bg-[#A61B20] text-white text-center font-bold text-sm transition">
+          Xem đơn hàng của tôi
+        </a>
+        <a href="/" class="py-3 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 text-gray-700 text-center font-bold text-sm transition">
+          Tiếp tục mua sách
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-footer"></div>
+  <script type="module" src="/js/payment-result.js"></script>
+</body>
+</html>

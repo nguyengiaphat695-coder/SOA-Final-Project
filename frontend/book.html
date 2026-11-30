@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chi tiết sách — BookStore3P</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col bg-[#F0F0F0] text-gray-800">
+  <div id="app-header"></div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+    <nav id="book-breadcrumb" class="text-xs text-gray-500 flex flex-wrap items-center gap-2">
+      <a href="/" class="hover:text-[#C92127] font-medium">Trang chủ</a>
+      <span>/</span>
+      <span class="text-gray-700 font-semibold">Chi tiết sách</span>
+    </nav>
+
+    <section id="book-loading" class="bg-white rounded-2xl p-8 border border-gray-200 text-center text-sm text-gray-500">
+      Đang tải thông tin sách...
+    </section>
+
+    <section id="book-error" class="hidden bg-white rounded-2xl p-10 border border-gray-200 text-center space-y-3">
+      <div class="text-lg font-bold text-gray-800">Không tìm thấy đầu sách yêu cầu</div>
+      <p id="book-error-msg" class="text-sm text-gray-500">Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.</p>
+      <div>
+        <a href="/" class="inline-flex px-5 py-2.5 rounded-xl bg-[#C92127] text-white text-sm font-bold hover:bg-[#A61B20] transition">
+          Quay về trang chủ
+        </a>
+      </div>
+    </section>
+
+    <section id="book-detail" class="hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 sm:p-8 border border-gray-200 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-5 space-y-4">
+          <div class="aspect-[3/4] max-w-sm mx-auto rounded-2xl bg-gray-50 border border-gray-200 p-4 flex items-center justify-center overflow-hidden relative">
+            <span id="detail-discount-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#C92127] text-white text-xs font-extrabold shadow"></span>
+            <img id="detail-cover" src="" alt="" data-fallback="1" class="w-full h-full object-contain rounded-xl" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 text-xs text-gray-600">
+            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Chính hãng 100% từ NXB</div>
+            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Đổi trả miễn phí 7 ngày</div>
+            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Đóng gói chống sốc 3 lớp</div>
+            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Miễn phí ship từ 300.000 ₫</div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col justify-between space-y-5">
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="detail-category" class="px-3 py-1 rounded-full bg-red-50 text-[#C92127] text-xs font-bold"></span>
+              <span id="detail-featured-badge" class="hidden px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">Nổi bật</span>
+              <span id="detail-stock-badge" class="px-3 py-1 rounded-full text-xs font-bold"></span>
+            </div>
+
+            <h1 id="detail-title" class="text-2xl sm:text-3xl font-extrabold text-gray-900 leading-snug"></h1>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-gray-600">
+              <div>Tác giả: <span id="detail-author" class="font-semibold text-gray-900"></span></div>
+              <div>Nhà xuất bản: <span id="detail-publisher" class="font-semibold text-gray-900"></span></div>
+              <div>Mã ISBN: <span id="detail-isbn" class="font-mono font-semibold text-gray-900"></span></div>
+              <div>Năm xuất bản: <span id="detail-year" class="font-semibold text-gray-900"></span></div>
+            </div>
+
+            <div class="bg-gray-50 rounded-2xl p-4 sm:p-5 border border-gray-100 flex flex-wrap items-baseline gap-3">
+              <span id="detail-sale-price" class="text-3xl font-black text-[#C92127]"></span>
+              <span id="detail-original-price" class="hidden text-base text-gray-400 line-through"></span>
+              <span id="detail-saving" class="hidden text-xs font-bold text-[#C92127] bg-red-100 px-2 py-0.5 rounded"></span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 pt-1">
+              <span class="text-sm font-bold text-gray-700">Số lượng:</span>
+              <div class="inline-flex items-center border border-gray-300 rounded-xl bg-white overflow-hidden">
+                <button id="qty-minus" type="button" class="w-10 h-10 flex items-center justify-center text-lg font-bold text-gray-600 hover:bg-gray-100">&minus;</button>
+                <input id="qty-input" type="number" min="1" value="1" class="w-14 h-10 text-center text-sm font-bold border-x border-gray-200 focus:outline-none" />
+                <button id="qty-plus" type="button" class="w-10 h-10 flex items-center justify-center text-lg font-bold text-gray-600 hover:bg-gray-100">+</button>
+              </div>
+              <span id="detail-stock-text" class="text-xs text-gray-500"></span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <button id="btn-add-cart" type="button" class="py-3.5 px-5 rounded-xl border-2 border-[#C92127] text-[#C92127] hover:bg-red-50 font-bold text-sm transition flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17"/></svg>
+                <span>Thêm vào giỏ hàng</span>
+              </button>
+              <button id="btn-buy-now" type="button" class="py-3.5 px-5 rounded-xl bg-[#C92127] hover:bg-[#A61B20] text-white font-bold text-sm transition shadow-sm">
+                Mua ngay
+              </button>
+            </div>
+          </div>
+
+          <div class="border border-gray-200 rounded-2xl p-4 bg-gray-50/70 space-y-3">
+            <div class="text-xs font-bold text-gray-800 uppercase tracking-wide">Ước tính phí vận chuyển</div>
+            <div class="flex flex-wrap gap-2">
+              <input id="ship-province-input" list="vn-provinces" type="text" value="TP. Hồ Chí Minh" placeholder="Nhập tỉnh / thành phố..." class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-gray-300 bg-white text-sm focus:outline-none focus:border-[#C92127]" />
+              <button id="btn-calc-ship" type="button" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold transition">
+                Tính phí
+              </button>
+            </div>
+            <div id="shipping-preview" class="text-xs text-gray-600">Chọn tỉnh/thành phố để xem thời gian và chi phí giao hàng dự kiến.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+          <h2 class="text-base font-extrabold text-gray-900 mb-4 pb-2 border-b border-gray-100">Thông tin xuất bản chi tiết</h2>
+          <table class="w-full text-sm">
+            <tbody id="book-specs" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
+        <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+          <h2 class="text-base font-extrabold text-gray-900 mb-4 pb-2 border-b border-gray-100">Giới thiệu nội dung</h2>
+          <p id="book-description" class="text-sm text-gray-700 leading-relaxed whitespace-pre-line"></p>
+        </div>
+      </div>
+
+      <div id="related-section" class="hidden bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+        <h2 class="text-lg font-extrabold text-gray-900 mb-4 pb-3 border-b border-gray-100">Sách cùng thể loại</h2>
+        <div id="related-books" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+      </div>
+    </section>
+  </main>
+
+  <datalist id="vn-provinces">
+    <option value="TP. Hồ Chí Minh"></option>
+    <option value="Hà Nội"></option>
+    <option value="Đà Nẵng"></option>
+    <option value="Bình Dương"></option>
+    <option value="Đồng Nai"></option>
+    <option value="Hải Phòng"></option>
+    <option value="Cần Thơ"></option>
+    <option value="Long An"></option>
+    <option value="Bắc Ninh"></option>
+    <option value="Huế"></option>
+    <option value="Khánh Hòa"></option>
+    <option value="Lâm Đồng"></option>
+    <option value="Nghệ An"></option>
+  </datalist>
+
+  <div id="app-footer"></div>
+  <script type="module" src="/js/book.js"></script>
+</body>
+</html>
