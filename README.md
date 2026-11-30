@@ -25,6 +25,19 @@
 
 ## 2. Bộ tài liệu thiết kế & Sơ đồ
 
+> **Trạng thái dự án:** mã nguồn hiện tại là **baseline** (5 service, commit `dc88e72`). **Thiết kế mục tiêu** (6 service, 6 database) đã được Software Architect phê duyệt và **đóng băng ngày 01/12/2026**; triển khai theo giai đoạn ở [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Tiến độ: [docs/PROGRESS.md](docs/PROGRESS.md).
+
+### 2.1. Thiết kế mục tiêu (đã đóng băng)
+
+- Quy tắc nghiệp vụ: [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) · khảo sát miền nghiệp vụ: [docs/BUSINESS_DOMAIN_AUDIT.md](docs/BUSINESS_DOMAIN_AUDIT.md)
+- Đặc tả Use Case: [docs/USE_CASE_SPECIFICATION.md](docs/USE_CASE_SPECIFICATION.md)
+- Mô hình dữ liệu (ERD): [docs/ERD_SPECIFICATION.md](docs/ERD_SPECIFICATION.md)
+- Kiến trúc Microservices: [docs/MICROSERVICES_ARCHITECTURE.md](docs/MICROSERVICES_ARCHITECTURE.md) · REST API: [docs/API_SPECIFICATION.md](docs/API_SPECIFICATION.md)
+- Kiểm tra chéo và phê duyệt thiết kế: [docs/DESIGN_REVIEW_GATE.md](docs/DESIGN_REVIEW_GATE.md)
+- Sơ đồ (draw.io, PNG nhúng dữ liệu draw.io, PDF A3): [Use Case](docs/diagrams/usecase/) · [ERD](docs/diagrams/erd/) · [Kiến trúc và tuần tự](docs/diagrams/architecture/)
+
+### 2.2. Tài liệu baseline (giữ nguyên để đối chiếu)
+
 - Đề xuất đồ án: [docs/PROPOSAL.md](docs/PROPOSAL.md)
 - Phân tích nghiệp vụ & Use Case: [docs/ANALYSIS.md](docs/ANALYSIS.md)
 - Quyết định kiến trúc, Saga & Cạnh tranh đồng thời: [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md)
