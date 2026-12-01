@@ -1,7 +1,11 @@
+import re
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SEED_RECIPIENTS = frozenset({"admin@bookstore3p.vn", "khachhang@bookstore3p.vn"})
+MAILBOX = re.compile(r"[^@\s,<>*]+@[^@\s,<>*]+\.[^@\s,<>*]+")
 
 
 class Settings(BaseSettings):
@@ -24,6 +28,9 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_from_name: str = "BookStore3P"
     smtp_timeout_s: float = 15.0
+    # Demo guard (O-04): when set, only these recipients are mailed; others are SKIPPED (RECIPIENT_NOT_ALLOWED).
+    # Gmail requires concrete team mailboxes. Other configurations retain domain entries and the Mailpit default.
+    smtp_allowed_recipients: str = ""
 
     # BR-NTF-07: delays after attempts 1..5 (1, 5, 15, 30, 60 minutes); attempt 6 failing -> FAILED.
     notify_retry_schedule_s: str = "60,300,900,1800,3600"
@@ -39,6 +46,17 @@ class Settings(BaseSettings):
             raise ValueError("NOTIFY_MAX_ATTEMPTS must be 1..6")
         return v
 
+    @model_validator(mode="after")
+    def validate_gmail(self) -> "Settings":
+        if self.smtp_host.strip().rstrip(".").lower() != "smtp.gmail.com":
+            return self
+        if self.smtp_port != 587 or not self.smtp_starttls or not all((self.smtp_username, self.smtp_password, self.smtp_from)):
+            raise ValueError("Gmail requires port 587, STARTTLS and complete SMTP sender settings")
+        entries = self.allowed_recipients
+        if not entries or not all(MAILBOX.fullmatch(entry) for entry in entries) or SEED_RECIPIENTS.intersection(entries):
+            raise ValueError("Gmail requires SMTP_ALLOWED_RECIPIENTS with exact team mailboxes and no seed addresses")
+        return self
+
     @property
     def retry_schedule(self) -> list[float]:
         return [float(x) for x in self.notify_retry_schedule_s.split(",") if x.strip()]
@@ -46,6 +64,17 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def allowed_recipients(self) -> list[str]:
+        return [entry.strip().lower() for entry in self.smtp_allowed_recipients.split(",") if entry.strip()]
+
+    def recipient_allowed(self, email: str | None) -> bool:
+        entries = self.allowed_recipients
+        if not entries:
+            return True
+        addr = (email or "").strip().lower()
+        return any(addr == e or (e.startswith("@") and addr.endswith(e)) for e in entries)
 
 
 @lru_cache

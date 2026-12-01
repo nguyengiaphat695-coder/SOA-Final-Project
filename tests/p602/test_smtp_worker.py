@@ -8,12 +8,14 @@ import logging
 import os
 import pathlib
 import socket
+import ssl
 import subprocess
 import sys
 import uuid
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
+from pydantic import ValidationError
 
 psycopg = pytest.importorskip("psycopg")
 aiosmtpd = pytest.importorskip("aiosmtpd.controller")
@@ -23,7 +25,7 @@ sys.path.insert(0, str(ROOT / "services" / "notification-service"))
 
 from app.config import Settings          # noqa: E402  (notification-service package)
 from app.templates import message_id      # noqa: E402
-from app.worker import SmtpWorker         # noqa: E402
+from app.worker import SmtpWorker, TemporaryError, _smtp_send  # noqa: E402
 
 LINK = "http://localhost:8080/verify-email.html#token=" + "S" * 43
 FROM = "no-reply@bookstore3p.test"
@@ -119,6 +121,45 @@ def test_default_retry_policy():
     assert s.smtp_port == 587 and s.smtp_starttls is True                                     # Gmail profile by default
     with pytest.raises(Exception):
         Settings(_env_file=None, database_url="x", internal_service_token="t" * 32, jwt_secret_key="j" * 32, notify_max_attempts=7)
+
+
+GMAIL_TEST_SETTINGS = dict(smtp_host="SMTP.GMAIL.COM.", smtp_port=587, smtp_starttls=True, smtp_username=FROM,
+                           smtp_password="test-only", smtp_allowed_recipients="Team@example.test")
+
+
+@pytest.mark.parametrize("override, error", [
+    ({"smtp_allowed_recipients": ""}, "exact team mailboxes"),
+    ({"smtp_allowed_recipients": "@example.test"}, "exact team mailboxes"),
+    ({"smtp_allowed_recipients": "team@example.test, khachhang@bookstore3p.vn"}, "no seed addresses"),
+    ({"smtp_starttls": False}, "STARTTLS"),
+    ({"smtp_port": 25}, "port 587"),
+    ({"smtp_password": ""}, "complete SMTP sender settings"),
+])
+def test_gmail_requires_exact_team_allowlist_and_starttls(override, error):
+    with pytest.raises(ValidationError, match=error):
+        settings("postgresql://x/y", **(GMAIL_TEST_SETTINGS | override))
+
+
+def test_gmail_rejects_unverified_certificate_before_authentication(monkeypatch):
+    s = settings("postgresql://x/y", **GMAIL_TEST_SETTINGS)
+    assert s.recipient_allowed("TEAM@example.test")
+    assert not s.recipient_allowed("other@example.test") and not s.recipient_allowed("admin@bookstore3p.vn")
+
+    from unittest.mock import MagicMock
+
+    smtp = MagicMock()
+    smtp.__enter__.return_value = smtp
+    monkeypatch.setattr("smtplib.SMTP", lambda *args, **kwargs: smtp)
+
+    def reject_certificate(*, context):
+        assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+        raise ssl.SSLCertVerificationError("invalid test certificate")
+
+    smtp.starttls.side_effect = reject_certificate
+    with pytest.raises(TemporaryError, match="SSLCertVerificationError"):
+        _smtp_send(s, MagicMock())
+    smtp.login.assert_not_called()
+    smtp.send_message.assert_not_called()
 
 
 def test_sent_with_fixed_message_id_and_link_purged(ntfdb, sink, caplog):
@@ -252,3 +293,24 @@ def test_credentials_never_sent_without_starttls(ntfdb, sink):
     nid, _ = insert(ntfdb)
     out = run(lambda h, c: make(h, c, settings(ntfdb, sink, smtp_username="u@x", smtp_password="p")).run_once())
     assert out == "failed" and sink.messages == [] and row(ntfdb, nid)[4].startswith("CONFIG")
+
+
+# ------------------------------------------------------------------ P6-04: demo recipient guard (SMTP_ALLOWED_RECIPIENTS)
+def test_allowlist_parsing():
+    s = settings("postgresql://x/y", None, smtp_allowed_recipients=" team1@example.com, @team.example ")
+    assert s.recipient_allowed("TEAM1@example.com") and s.recipient_allowed("a@team.example")
+    assert not s.recipient_allowed("khachhang@bookstore3p.vn") and not s.recipient_allowed("x@evilteam.example.org")
+    assert settings("postgresql://x/y", None).recipient_allowed("anyone@anywhere.vn")      # empty = no restriction (test stack)
+
+
+def test_recipient_outside_allowlist_is_skipped_not_sent(ntfdb, sink, caplog):
+    blocked, _ = insert(ntfdb, email="khachhang@bookstore3p.vn")
+    caplog.set_level(logging.DEBUG)
+    s = settings(ntfdb, sink, smtp_allowed_recipients="team1@test.bookstore3p.vn")
+    assert run(lambda h, c: make(h, c, s).run_once()) == "skipped"
+    st = row(ntfdb, blocked)
+    assert st[0] == "SKIPPED" and st[4] == "RECIPIENT_NOT_ALLOWED" and st[2] is None and sink.messages == []
+    assert "khachhang@bookstore3p.vn" not in " | ".join(r.getMessage() for r in caplog.records if r.name.startswith("bookstore"))
+    allowed, _ = insert(ntfdb, email="team1@test.bookstore3p.vn")
+    assert run(lambda h, c: make(h, c, s).run_once()) == "sent" and len(sink.messages) == 1
+    assert row(ntfdb, allowed)[0] == "SENT"

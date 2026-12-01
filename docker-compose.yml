@@ -109,9 +109,20 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+      MIGRATION_EXPECTED_DB: ${ORDER_DB_NAME:-order_db}
+      AUTH_SERVICE_URL: http://auth-service:8001
       CATALOG_SERVICE_URL: http://catalog-service:8002
       SHIPPING_SERVICE_URL: http://shipping-service:8004
       PAYMENT_SERVICE_URL: http://payment-service:8005
+      NOTIFICATION_SERVICE_URL: http://notification-service:8006
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      # P6-04: VNPay checkout opens in P6-05; payment/shipping consumers of the outbox open in P6-05/P6-06.
+      VNPAY_CHECKOUT_ENABLED: ${VNPAY_CHECKOUT_ENABLED:-false}
+      OUTBOX_DESTINATIONS: ${ORDER_OUTBOX_DESTINATIONS:-catalog,notification}
+      OUTBOX_ALLOW_DISABLED_CONSUMERS: ${ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS:-false}
+      RECOVERY_THRESHOLD_S: ${ORDER_RECOVERY_THRESHOLD_S:-120}
+      # fault injection: TEST stack only (never set in .env of development/demo)
+      TEST_FAULTS_ENABLED: ${ORDER_TEST_FAULTS_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -207,6 +218,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-BookStore3P}
+      SMTP_ALLOWED_RECIPIENTS: ${SMTP_ALLOWED_RECIPIENTS:-}
       NOTIFY_RETRY_SCHEDULE_S: ${NOTIFY_RETRY_SCHEDULE_S:-60,300,900,1800,3600}
     depends_on:
       postgres:
@@ -285,6 +297,7 @@ services:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     depends_on:
       auth-service:

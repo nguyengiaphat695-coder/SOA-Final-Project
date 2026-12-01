@@ -35,6 +35,7 @@ Worker: `OutboxWorker(engine, HttpEventSender(...), lease_s=30, batch_size=5, se
   Ràng buộc cấu hình `batch_size × (send_timeout_s + 1) ≤ lease_s` để một lô không bao giờ dài hơn lease của nó.
 - **Gửi ít nhất một lần — không phải đúng một lần.** Gửi trùng xảy ra khi worker chết hoặc bị treo giữa lúc gửi.
 - **FIFO thuộc về bên gửi**, toàn đối tượng và qua mọi đích: sự kiện `n+1` (dù gửi tới service khác) chỉ đi sau khi sự kiện `n` đã `DISPATCHED`/`SKIPPED`.
+- **D-47 cho Order chuyển tiếp:** các đích hoãn rõ ràng được loại trước bước chọn head. Các đích đang bật vẫn dùng cùng FIFO theo đối tượng, kể cả khi head chờ backoff hoặc lease. Khi không có đích hoãn, worker xét toàn bộ hàng `PENDING`. Auth không dùng ngoại lệ. [Quyết định D-47](../docs/DESIGN_REVIEW_GATE.md)
 - **Hợp đồng bên nhận nghiệp vụ** (BR-OBX-03, ERD): idempotent bằng **khóa tự nhiên** (`event_key`, UNIQUE `order_id`/`attempt_id`, PK phiếu giữ kho…)
   và **cập nhật trạng thái có điều kiện** (`UPDATE … WHERE status = …`), nên bản trùng đến muộn không làm trạng thái đi lùi.
   Bên nhận **không** được đòi `aggregate_seq` liên tục: một đích chỉ nhận phần sự kiện gửi cho nó, và sự kiện `SKIPPED` không bao giờ được giao.

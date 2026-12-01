@@ -168,6 +168,8 @@ Tác nhân Use Case là **vai trò**; ma trận quyền (mục 4) xét theo **tr
 | D-44 | Order lưu yêu cầu hoàn của mình (`order_refund_requests`) để tính `payment_status`; quy tắc đồng thời của thanh toán | Design Review Gate 2.4 | BR-PAY-11/15 |
 | D-45 | `cod_records.user_id` để Payment tự kiểm chủ sở hữu | Design Review Gate 2.5 | INV-A-01 |
 | D-46 | Token trong fragment của liên kết; bỏ qua và xóa sự kiện thư chứa token đã hết hạn; nêu rõ giới hạn hủy thư | Design Review Gate 2.6 | BR-NTF-15, BR-OBX-07 |
+| D-47 | FIFO toàn đơn giữa các consumer đang bật trong triển khai Order chuyển tiếp, theo opt-in | Design Review Gate §0.1 | BR-OBX-02/08 |
+| D-48 | Backfill hạn VNPay legacy từ `created_at` và đối soát kết quả chưa rõ trước job hết hạn | Design Review Gate §0.1 | BR-MIG-04, BR-RCN |
 
 ### 2.3. Trạng thái các vấn đề mở
 
@@ -356,7 +358,7 @@ Cột "Chưa đăng nhập" áp cho mọi người dùng chưa có phiên (Khác
 
 Admin dùng trang công khai (UC07, UC08) như mọi người dùng; đây không phải mục tiêu của vai trò Admin nên sơ đồ Use Case không vẽ liên kết Admin–UC07/UC08. Admin không có sổ địa chỉ, giỏ hàng, đơn hàng của mình và không dùng luồng quên mật khẩu (tài khoản do người vận hành cấp lại).
 
-Quy tắc chung: quyền được kiểm ở **backend từng service**; `user_id` và vai trò lấy từ JWT; truy cập tài nguyên của người khác → `403` ([HT] đã kiểm chứng TC-12).
+Backend từng service kiểm quyền, lấy `user_id` và vai trò từ JWT. Với API đơn hàng, Design Review Gate G-05 và API §1.1 yêu cầu trả `404` cho đơn thuộc khách khác để che sự tồn tại. TC-12 từng ghi `403` trên baseline.
 
 ---
 ## 5. Quy tắc nghiệp vụ
@@ -648,6 +650,8 @@ Quy tắc chung: quyền được kiểm ở **backend từng service**; `user_i
 
 **Trình tự sự kiện theo đơn** (gửi lần lượt theo BR-OBX-02):
 
+**Ngoại lệ D-47 cho Order trong triển khai chuyển tiếp:** chỉ khi bật opt-in, trước khi chọn head theo `aggregate_seq`, bỏ qua hàng `PENDING` dành cho Payment/Shipping bị tắt vì consumer chưa triển khai. Hàng đó vẫn bền vững, được giám sát và không có ACK giả. Mọi đích đang bật dùng chung FIFO của đơn. Head đang backoff, có lease, gặp lỗi mạng hoặc 5xx vẫn chặn các hàng sau đang bật. Bật đủ consumer và tắt opt-in để dùng lại FIFO toàn đơn, bắt buộc tại P6-10. Các sự kiện đã gửi vượt trong quá khứ giữ nguyên lịch sử, xử lý các hàng còn lại bằng thứ tự, khóa nghiệp vụ, điều kiện trạng thái và dấu hủy theo BR-OBX-03/04. Auth giữ FIFO toàn người dùng.
+
 | Thời điểm | Sự kiện từ Order |
 |---|---|
 | Đơn COD được xác nhận | tạo COD → tạo vận đơn → thư `ORDER_PLACED` |
@@ -682,7 +686,7 @@ Quy tắc chung: quyền được kiểm ở **backend từng service**; `user_i
 | BR-MIG-01 | Không xóa volume, không `docker compose down -v` |
 | BR-MIG-02 | Mỗi database có thay đổi schema dùng Alembic với lịch sử riêng; bản đầu mô tả đúng schema hiện tại |
 | BR-MIG-03 | Database đang có dữ liệu: sao lưu từng database, đánh dấu (`stamp`) ở bản đầu, rồi nâng cấp. Thử trên bản sao trước |
-| BR-MIG-04 | Chuyển dữ liệu cũ có quy tắc: COD `PAID` của đơn đã giao → `COLLECTED`; đơn `CANCELLED` có thanh toán `PAID` → tạo yêu cầu hoàn `system`; đơn `PENDING_PAYMENT` cũ không có hạn → hạn = lúc chạy migration + 30 phút |
+| BR-MIG-04 | Chuyển dữ liệu cũ có quy tắc: COD `PAID` của đơn đã giao → `COLLECTED`; đơn `CANCELLED` có thanh toán `PAID` đã xác minh → tạo yêu cầu hoàn `system`; đơn VNPay `PENDING_PAYMENT` cũ không có hạn → `created_at + 30 phút` (D-48). Kết quả chưa rõ phải đối soát trước khi bật job hết hạn. Cần bằng chứng để kết luận thành công hoặc thất bại. |
 | BR-MIG-05 | Service nâng cấp schema trước khi nhận request; seed vẫn idempotent |
 
 ---

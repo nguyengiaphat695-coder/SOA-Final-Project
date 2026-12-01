@@ -3,8 +3,10 @@ import base64
 import json
 import threading
 import time
+import uuid
 
 import pytest
+from psycopg import sql
 
 from .conftest import (insert_token, refresh, refresh_cookie, sha256, strong_password, wait_outbox_idle,
                        wait_until)
@@ -98,14 +100,17 @@ def test_resend_supersedes_old_token_and_cancels_old_mail(gw, register, mailpit,
         time_travel(auth_db, acc.user_id, 2)
         r = gw.post("/api/v1/auth/verify-email/resend", headers=headers)
         assert r.status_code == 202
-        toks = auth_db.all("SELECT token_hash, superseded_at IS NOT NULL, xmin::text FROM account_tokens WHERE user_id = %(u)s ORDER BY created_at",
+        # The worker updates row versions after commit, so xmin can change. The timestamps are a consistency check.
+        # The rollback test below exercises atomicity directly.
+        toks = auth_db.all("SELECT token_hash, superseded_at IS NOT NULL, created_at FROM account_tokens WHERE user_id = %(u)s ORDER BY created_at",
                            {"u": acc.user_id})
         assert [t[1] for t in toks] == [True, False] and toks[0][0] == old_hash
-        evs = auth_db.all("SELECT event_type, payload->>'event_key', xmin::text FROM outbox_events WHERE aggregate_id = %(u)s ORDER BY aggregate_seq",
+        evs = auth_db.all("SELECT event_type, payload->>'event_key', created_at FROM outbox_events WHERE aggregate_id = %(u)s ORDER BY aggregate_seq",
                           {"u": acc.user_id})
         assert [e[0] for e in evs] == ["NOTIFICATION_REQUEST", "NOTIFICATION_CANCEL", "NOTIFICATION_REQUEST"]
         assert evs[1][1] == evs[0][1]                                                          # cancel targets the old mail
-        assert evs[1][2] == evs[2][2] == toks[1][2]                                            # same transaction (same xmin)
+        assert evs[1][2] == evs[2][2] == toks[1][2]                                            # consistent transaction timestamps
+        assert evs[0][2] != evs[1][2]                                                          # the first mail was another transaction
         wait_until(lambda: ntf_db.one("SELECT status, secret_link IS NULL FROM notifications WHERE id = %(i)s", {"i": old[0]}) == ("CANCELLED", True),
                    30, 0.3, "old mail cancelled")
     finally:
@@ -119,6 +124,50 @@ def test_resend_supersedes_old_token_and_cancels_old_mail(gw, register, mailpit,
     assert gw.post("/api/v1/auth/verify-email", json={"token": new_token}).status_code == 200
     r = gw.post("/api/v1/auth/verify-email/resend", headers=acc.headers())
     assert r.status_code == 409 and r.json()["error"]["code"] == "ALREADY_VERIFIED"
+
+
+def test_resend_rolls_back_supersede_token_and_outbox_on_final_insert_error(gw, register, auth_db):
+    acc = register("resend_rollback")
+    headers = acc.headers()
+    time_travel(auth_db, acc.user_id, 2)
+    params = {"u": acc.user_id}
+    tokens_sql = "SELECT id, used_at, superseded_at FROM account_tokens WHERE user_id = %(u)s ORDER BY created_at"
+    events_sql = "SELECT event_id, event_type, payload->>'event_key' FROM outbox_events WHERE aggregate_id = %(u)s ORDER BY aggregate_seq"
+    tokens = auth_db.all(tokens_sql, params)
+    events = auth_db.all(events_sql, params)
+    assert len(tokens) == len(events) == 1 and tokens[0][1:] == (None, None)
+
+    fault = sql.Identifier(f"fail_resend_{uuid.uuid4().hex}")
+    auth_db.run(sql.SQL("""
+        CREATE FUNCTION {}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'test: reject replacement mail';
+        END;
+        $$
+    """).format(fault))
+    try:
+        auth_db.run(sql.SQL("""
+            CREATE TRIGGER {} BEFORE INSERT ON outbox_events FOR EACH ROW
+            WHEN (NEW.aggregate_type = 'USER' AND NEW.aggregate_id = {} AND NEW.event_type = 'NOTIFICATION_REQUEST')
+            EXECUTE FUNCTION {}()
+        """).format(fault, sql.Literal(acc.user_id), fault))
+        try:
+            failed = gw.post("/api/v1/auth/verify-email/resend", headers=headers)
+        finally:
+            auth_db.run(sql.SQL("DROP TRIGGER {} ON outbox_events").format(fault))
+
+        assert failed.status_code == 503 and failed.json()["error"]["code"] == "DATABASE_UNAVAILABLE"
+        assert auth_db.all(tokens_sql, params) == tokens
+        assert auth_db.all(events_sql, params) == events
+    finally:
+        auth_db.run(sql.SQL("DROP FUNCTION {}()").format(fault))
+
+    assert gw.post("/api/v1/auth/verify-email/resend", headers=headers).status_code == 202
+    old, new = auth_db.all(tokens_sql, params)
+    assert old[0] == tokens[0][0] and old[2] is not None and new[1:] == (None, None)
+    assert [event[1:] for event in auth_db.all(events_sql, params)] == [
+        events[0][1:], ("NOTIFICATION_CANCEL", events[0][2]), ("NOTIFICATION_REQUEST", f"EMAIL_VERIFICATION:{new[0]}")
+    ]
 
 
 def test_superseded_token_is_unusable(gw, register, auth_db):

@@ -2,7 +2,18 @@
 
 Asynchronous flows A1–A6 go through the outbox (bookstore_shared.outbox), whose HTTP timeout is OUTBOX_SEND.
 """
+import uuid
+
 from .http_client import Contract
+
+# Stock reservations of orders created by the BASELINE Order service (P6-03 transitional API and any later
+# reconstruction of legacy reservations) are keyed uuid5(LEGACY_RESERVATION_NS, order_code); orders created by the
+# target Saga use their order_id. One derivation, used by Catalog's former adapter and by Order (P6-04).
+LEGACY_RESERVATION_NS = uuid.UUID("6f1b6c5e-5f2a-4c39-9a52-7d5a8b0c3e11")
+
+
+def legacy_reservation_id(order_code: str) -> uuid.UUID:
+    return uuid.uuid5(LEGACY_RESERVATION_NS, order_code)
 
 S1_BOOK_LOOKUP = Contract("S1 order->catalog books lookup", 2.0, retries=1, backoff_s=(0.2,), idempotent=True)
 S2_RESERVE_STOCK = Contract("S2 order->catalog reserve (same order_id)", 3.0, retries=2, backoff_s=(0.2, 0.4), idempotent=True)

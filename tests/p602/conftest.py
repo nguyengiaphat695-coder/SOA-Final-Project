@@ -113,8 +113,16 @@ class Mailpit:
     def messages(self, to: str) -> list[dict]:
         return self.c.get("/api/v1/search", params={"query": f'to:"{to}"', "limit": 50}).json().get("messages", [])
 
+    def _messages_or_none(self, to: str) -> list[dict] | None:
+        # P6-04: a test that has just restarted the Mailpit container polls during its start-up window, where the
+        # published port accepts and drops connections; that is "not ready yet", not a result. Same deadline as before.
+        try:
+            return self.messages(to)
+        except httpx.TransportError:
+            return None
+
     def wait(self, to: str, count: int = 1, timeout: float = 30) -> list[dict]:
-        return wait_until(lambda: (m := self.messages(to)) and len(m) >= count and m, timeout, 0.5, f"{count} mail(s) to {to}")
+        return wait_until(lambda: (m := self._messages_or_none(to)) and len(m) >= count and m, timeout, 0.5, f"{count} mail(s) to {to}")
 
     def message(self, mid: str) -> dict:
         return self.c.get(f"/api/v1/message/{mid}").json()

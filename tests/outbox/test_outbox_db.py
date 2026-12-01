@@ -4,11 +4,13 @@ import asyncio
 import datetime as dt
 import uuid
 
+import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from bookstore_shared.outbox import (DISPATCH_TOTAL, OutboxWorker, SendResult, append_event, refresh_backlog_metrics)
+from bookstore_shared.http_client import Contract, InternalClient
+from bookstore_shared.outbox import (DISPATCH_TOTAL, HttpEventSender, OutboxWorker, SendResult, append_event, refresh_backlog_metrics)
 
 from .conftest import q
 
@@ -119,6 +121,50 @@ def test_head_leased_or_not_due_blocks_its_whole_aggregate(dbs):
     assert [(e.aggregate_id, e.aggregate_seq) for e in fourth] == [(x, 1)]
 
 
+def test_claim_rechecks_backoff_after_waiting_for_concurrent_retry(dbs):
+    async def go():
+        eng = engine(dbs)
+        claimant = engine(dbs, "obx-backoff-contender")
+        try:
+            await add(eng, uuid.uuid4(), n=2)
+            contender = worker(claimant, ok_sender([]))
+            [head] = await contender.claim()
+            async with eng.begin() as conn:
+                await conn.execute(text("UPDATE outbox_events SET locked_until = now() - interval '1 second' WHERE id = :id"),
+                                   {"id": head.id})
+            async with claimant.connect() as conn:
+                claimant_pid = await conn.scalar(text("SELECT pg_backend_pid()"))
+
+            async def wait_for_contender_to_block(conn):
+                while True:
+                    blocked = await conn.scalar(text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"),
+                                                {"pid": claimant_pid})
+                    if blocked:
+                        return
+                    await asyncio.sleep(0.02)
+
+            async with eng.connect() as conn:
+                async with conn.begin():
+                    await conn.execute(text("""
+                        UPDATE outbox_events SET next_attempt_at = now() + interval '1 minute',
+                               claim_token = NULL, locked_until = NULL WHERE id = :id
+                    """), {"id": head.id})
+                    pending_claim = asyncio.create_task(contender.claim())
+                    try:
+                        await asyncio.wait_for(wait_for_contender_to_block(conn), timeout=10)
+                    except TimeoutError:
+                        pending_claim.cancel()
+                        await asyncio.gather(pending_claim, return_exceptions=True)
+                        raise
+                assert await pending_claim == []
+                assert (await conn.execute(text("SELECT attempts FROM outbox_events ORDER BY aggregate_seq"))).scalars().all() == [1, 0]
+        finally:
+            await claimant.dispose()
+            await eng.dispose()
+
+    run(go())
+
+
 def test_stale_worker_cannot_overwrite_and_renewal_detects_lost_lease(dbs):
     async def go():
         eng = engine(dbs)
@@ -171,7 +217,13 @@ def test_failures_are_retried_with_backoff_and_never_dropped(dbs):
     results = [SendResult(False, "UPSTREAM_TIMEOUT"), SendResult(False, "HTTP 422 VALIDATION_ERROR", contract_error=True),
                SendResult(False, "UPSTREAM_ERROR"), SendResult(True)]
 
+    # P6-04: the scheduled delay is measured from the moment the attempt ended (database clock, read inside the sender),
+    # not from when the test looks at the row afterwards — the old measurement also counted the test's own latency
+    # (first connection under load) and failed with "0.0" although the worker had scheduled 0.2 s. Tolerance unchanged.
+    sent_at = []
+
     async def send(ev):
+        sent_at.append(q(dbs["outbox"]["sync"], "select clock_timestamp()")[0][0])
         return results.pop(0)
 
     async def go():
@@ -182,10 +234,11 @@ def test_failures_are_retried_with_backoff_and_never_dropped(dbs):
         while results:
             s = await w.run_once()
             outcomes += [k for k in s if k != "claimed"]
-            row = q(dbs["outbox"]["sync"], "select status, extract(epoch from next_attempt_at - now()), last_error, attempts from outbox_events")[0]
-            gaps.append(row)
-            if row[0] == "PENDING":
-                await asyncio.sleep(max(0, float(row[1])) + 0.05)
+            status, nxt, err, attempts, left = q(dbs["outbox"]["sync"], """select status, next_attempt_at, last_error, attempts,
+                                                                              extract(epoch from next_attempt_at - now()) from outbox_events""")[0]
+            gaps.append((status, (nxt - sent_at[-1]).total_seconds(), err, attempts))
+            if status == "PENDING":
+                await asyncio.sleep(max(0, float(left)) + 0.05)
         await eng.dispose()
         return gaps, outcomes
     gaps, outcomes = run(go())
@@ -242,3 +295,108 @@ def test_metrics_have_no_identifier_labels(dbs):
     labels = {k for m in REGISTRY.collect() if m.name in names | {"outbox_dispatch"} for s in m.samples for k in s.labels}
     assert labels <= {"destination", "outcome"}
     assert DISPATCH_TOTAL.labels("test-receiver", "dispatched")._value.get() >= 2
+
+
+# ------------------------------------------------------------------ P6-04: transition FIFO, deferred consumers, terminal refusals
+async def add_to(eng, agg, destination, event_type="TEST_EVENT"):
+    async with eng.begin() as conn:
+        return await append_event(conn, aggregate_type="TEST", aggregate_id=agg, event_type=event_type, destination=destination, payload={})
+
+
+def test_active_catalog_503_backoff_and_lease_block_later_notification(dbs):
+    delivered = []
+
+    def http(request):
+        delivered.append((request.url.host, int(request.headers["X-Aggregate-Seq"])))
+        return httpx.Response(503 if len(delivered) == 1 else 200)
+
+    async def go():
+        eng = engine(dbs)
+        client = InternalClient("order-service", "test-token", transport=httpx.MockTransport(http))
+        try:
+            x = uuid.uuid4()
+            await add_to(eng, x, "payment", "CREATE_COD")
+            await add_to(eng, x, "catalog", "RELEASE_RESERVATION")
+            await add_to(eng, x, "notification", "ORDER_CANCELLED")
+            urls = {d: f"http://{d}.test" for d in ("catalog", "notification")}
+            sender = HttpEventSender(client, urls, {("catalog", "RELEASE_RESERVATION"): ("POST", "/release"),
+                                                   ("notification", "ORDER_CANCELLED"): ("POST", "/mail")}, Contract("test", 1))
+            strict = worker(eng, sender, destinations=urls)
+            assert await strict.claim() == []                    # explicit opt-in needed to bypass the disabled head
+            transition = worker(eng, sender, destinations=urls, deferred_destinations=["payment"], backoff_s=(60,))
+            assert await transition.run_once() == {"claimed": 1, "retry": 1}
+            assert await transition.claim() == []                # 503 kept Catalog at the head during backoff
+            async with eng.begin() as conn:
+                await conn.execute(text("UPDATE outbox_events SET next_attempt_at = now() WHERE aggregate_seq = 2"))
+            [catalog] = await transition.claim()
+            assert (catalog.aggregate_seq, catalog.attempts) == (2, 2)
+            assert await transition.claim() == []                # the active head is now leased
+            assert await transition.process(catalog) == "dispatched"
+            assert await transition.run_once() == {"claimed": 1, "dispatched": 1}
+        finally:
+            await client.aclose()
+            await eng.dispose()
+
+    run(go())
+    assert delivered == [("catalog.test", 2), ("catalog.test", 2), ("notification.test", 3)]
+    assert q(dbs["outbox"]["sync"], "SELECT status, attempts FROM outbox_events ORDER BY aggregate_seq") == [
+        ("PENDING", 0), ("DISPATCHED", 2), ("DISPATCHED", 1)]
+
+
+def test_disabled_destinations_stay_pending_and_create_precedes_cancel_on_reactivation(dbs):
+    x = uuid.uuid4()
+
+    async def go():
+        eng = engine(dbs)
+        await add_to(eng, x, "payment", "CREATE_COD")
+        await add_to(eng, x, "shipping", "CREATE_SHIPMENT")
+        await add_to(eng, x, "notification", "ORDER_PLACED")
+        await add_to(eng, x, "shipping", "CANCEL_SHIPMENT")
+        await add_to(eng, x, "payment", "CANCEL_COD")
+        calls = []
+        w = worker(eng, ok_sender(calls), batch_size=5, lease_s=12, destinations=["catalog", "notification"],
+                   deferred_destinations=["payment", "shipping"])
+        for _ in range(3):
+            await w.run_once()
+        parked = q(dbs["outbox"]["sync"], "SELECT event_type, status, attempts FROM outbox_events ORDER BY aggregate_seq")
+        reactivated = worker(eng, ok_sender(calls), batch_size=5, lease_s=12,
+                             destinations=["catalog", "notification", "payment", "shipping"])
+        for _ in range(5):
+            await reactivated.run_once()
+        await eng.dispose()
+        return parked, calls
+
+    parked, calls = run(go())
+    assert parked == [("CREATE_COD", "PENDING", 0), ("CREATE_SHIPMENT", "PENDING", 0), ("ORDER_PLACED", "DISPATCHED", 1),
+                      ("CANCEL_SHIPMENT", "PENDING", 0), ("CANCEL_COD", "PENDING", 0)]
+    assert [e.event_type for e in calls if e.destination == "payment"] == ["CREATE_COD", "CANCEL_COD"]
+    assert [e.event_type for e in calls if e.destination == "shipping"] == ["CREATE_SHIPMENT", "CANCEL_SHIPMENT"]
+    assert [e.event_type for e in calls if e.destination == "notification"] == ["ORDER_PLACED"]
+    assert [e.aggregate_seq for e in calls] == [3, 1, 2, 4, 5]        # history stays, remaining backlog uses aggregate FIFO
+    assert q(dbs["outbox"]["sync"], "SELECT status, attempts FROM outbox_events") == [("DISPATCHED", 1)] * 5
+
+
+def test_terminal_refusal_is_skipped_with_reason_not_retried(dbs):
+    x = uuid.uuid4()
+
+    async def go():
+        eng = engine(dbs)
+        await add_to(eng, x, "catalog", "RELEASE_RESERVATION")
+        await add_to(eng, x, "catalog", "RELEASE_RESERVATION")
+        sent = []
+
+        async def refuse(ev):
+            sent.append(ev.aggregate_seq)
+            return SendResult(False, "HTTP 409 RESERVATION_CONSUMED", terminal=True) if ev.aggregate_seq == 1 else SendResult(True)
+        w = worker(eng, refuse, batch_size=5, lease_s=12)
+        before = DISPATCH_TOTAL.labels("catalog", "terminal")._value.get()
+        for _ in range(3):
+            await w.run_once()
+        after = DISPATCH_TOTAL.labels("catalog", "terminal")._value.get()
+        await eng.dispose()
+        return sent, after - before
+    sent, terminal = run(go())
+    assert sent == [1, 2] and terminal == 1                             # refused once, next event not blocked
+    rows = q(dbs["outbox"]["sync"], "select aggregate_seq, status, attempts, last_error from outbox_events where aggregate_id = %s order by 1", (x,))
+    assert rows[0][:3] == (1, "SKIPPED", 1) and "RESERVATION_CONSUMED" in rows[0][3]
+    assert rows[1][:3] == (2, "DISPATCHED", 1)

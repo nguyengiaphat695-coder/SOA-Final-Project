@@ -34,9 +34,17 @@ function renderCart(cart) {
   const itemsContainer = document.getElementById("cart-items");
   let hasStockIssue = false;
 
+  const STATUS = {
+    INACTIVE: "Sách đã ngừng kinh doanh — hãy xóa dòng này để đặt hàng",
+    OUT_OF_STOCK: "Sách tạm hết hàng — hãy xóa dòng này để đặt hàng",
+    INSUFFICIENT: "Vượt số lượng còn — hãy giảm số lượng",
+  };
   itemsContainer.innerHTML = cart.items
-    .map((item) => {
-      const insufficient = Number(item.stock_quantity) < Number(item.quantity);
+    .map((raw) => {
+      // BR-CART-03: a line that is not OK stays visible with its reason, is excluded from the subtotal and blocks checkout
+      const item = { ...raw, title: raw.book ? raw.book.title : "Sách không còn trong danh mục", cover_url: raw.book ? raw.book.cover_url : null,
+        stock_quantity: raw.available };
+      const insufficient = item.line_status !== "OK";
       if (insufficient) hasStockIssue = true;
       return `
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-gray-200 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
@@ -48,16 +56,16 @@ function renderCart(cart) {
             <a href="/book.html?id=${encodeURIComponent(item.book_id)}" class="font-bold text-sm sm:text-base text-gray-900 hover:text-[#C92127] line-clamp-2">
               ${escapeHtml(item.title)}
             </a>
-            <div class="text-sm font-extrabold text-[#C92127]">${formatVnd(item.unit_price)}</div>
+            <div class="text-sm font-extrabold text-[#C92127]">${item.unit_price != null ? formatVnd(item.unit_price) : "—"}</div>
             <div class="text-xs ${insufficient ? "text-rose-700 font-bold" : "text-gray-500"}">
-              Tồn kho khả dụng: ${item.stock_quantity} quyển ${insufficient ? "(vượt tồn kho, vui lòng giảm số lượng)" : ""}
+              ${insufficient ? escapeHtml(STATUS[item.line_status] || item.line_status) : `Còn ${item.stock_quantity} quyển`}
             </div>
           </div>
 
           <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
             <div class="inline-flex items-center border border-gray-300 rounded-xl bg-white overflow-hidden">
               <button type="button" data-qty-step="-1" data-book-id="${escapeHtml(item.book_id)}" data-current="${item.quantity}" class="btn-qty w-8 h-9 font-bold text-gray-600 hover:bg-gray-100">&minus;</button>
-              <input type="number" min="1" max="${Math.max(1, item.stock_quantity)}" value="${item.quantity}" data-book-id="${escapeHtml(item.book_id)}" class="input-qty w-12 h-9 text-center text-sm font-bold border-x border-gray-200 focus:outline-none" />
+              <input type="number" min="1" max="${Math.max(1, Math.min(99, item.stock_quantity))}" value="${item.quantity}" data-book-id="${escapeHtml(item.book_id)}" class="input-qty w-12 h-9 text-center text-sm font-bold border-x border-gray-200 focus:outline-none" />
               <button type="button" data-qty-step="1" data-book-id="${escapeHtml(item.book_id)}" data-current="${item.quantity}" class="btn-qty w-8 h-9 font-bold text-gray-600 hover:bg-gray-100">+</button>
             </div>
 
@@ -129,6 +137,9 @@ async function loadCart() {
     const cart = await apiFetch("/api/v1/cart");
     renderCart(cart);
   } catch (err) {
+    if (err.code === "CATALOG_UNAVAILABLE" && err.details) {
+      showToast("Không lấy được giá hiện hành; tạm thời chưa thể đặt hàng", "error");
+    }
     document.getElementById("cart-loading").textContent = err.message || "Không thể tải giỏ hàng.";
   }
 }
@@ -148,11 +159,9 @@ async function updateItemQty(bookId, quantity) {
 
 async function removeItem(bookId) {
   try {
-    const cart = await apiFetch(`/api/v1/cart/items/${encodeURIComponent(bookId)}`, {
-      method: "DELETE",
-    });
+    await apiFetch(`/api/v1/cart/items/${encodeURIComponent(bookId)}`, { method: "DELETE" });
     showToast("Đã xóa sản phẩm khỏi giỏ hàng");
-    renderCart(cart);
+    loadCart();
   } catch (err) {
     showToast(err.message || "Không thể xóa sản phẩm", "error");
   }
@@ -165,7 +174,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-clear-cart").addEventListener("click", async () => {
     try {
-      await apiFetch("/api/v1/cart", { method: "DELETE" });
+      const cart = await apiFetch("/api/v1/cart");
+      for (const item of cart.items || []) {
+        await apiFetch(`/api/v1/cart/items/${encodeURIComponent(item.book_id)}`, { method: "DELETE" });
+      }
       showToast("Đã làm trống giỏ hàng");
       loadCart();
     } catch (err) {

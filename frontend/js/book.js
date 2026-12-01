@@ -35,14 +35,13 @@ async function calculateShippingPreview() {
   const subtotal = Number(currentBook.sale_price) * qty;
   preview.textContent = "Đang tính cước vận chuyển...";
   try {
-    const res = await apiFetch("/api/v1/shipping/calculate", {
-      method: "POST",
-      body: JSON.stringify({ province, item_count: qty, subtotal }),
-    });
-    const feeText = res.is_free_shipping
+    // S3 display estimate (34 current provinces); the official fee is recomputed at checkout after any voucher.
+    const qs = new URLSearchParams({ province, item_count: String(qty), subtotal_after_discount: String(subtotal) });
+    const res = await apiFetch(`/api/v1/shipping/quote?${qs.toString()}`);
+    const feeText = res.free_shipping
       ? `<span class="text-emerald-700 font-extrabold">Miễn phí (0 ₫)</span>`
-      : `<span class="text-[#C92127] font-extrabold">${formatVnd(res.shipping_fee)}</span>`;
-    preview.innerHTML = `Khu vực: <strong>${escapeHtml(res.zone)}</strong> &bull; Phí ship: ${feeText} &bull; Dự kiến nhận hàng: <strong>${escapeHtml(res.estimated_days)}</strong>`;
+      : `<span class="text-[#C92127] font-extrabold">${formatVnd(res.fee)}</span>`;
+    preview.innerHTML = `Khu vực: <strong>${escapeHtml(res.zone)}</strong> &bull; Phí ship: ${feeText} &bull; Dự kiến nhận hàng: <strong>${res.eta_days.min} – ${res.eta_days.max} ngày</strong>`;
   } catch (err) {
     preview.textContent = err.message || "Không thể ước tính phí vận chuyển";
   }

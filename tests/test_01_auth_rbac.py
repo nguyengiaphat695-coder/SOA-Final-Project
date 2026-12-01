@@ -57,13 +57,15 @@ def test_register_duplicate_login_wrong_password_and_rbac(http_client: httpx.Cli
     assert cust_data["user"]["role"] == "customer"
     cust_headers = {"Authorization": f"Bearer {cust_data['access_token']}"}
 
-    assert http_client.get("/api/v1/orders/admin/all", headers=cust_headers).status_code == 403
+    # P6-04: admin order list is GET /api/v1/admin/orders (API_SPECIFICATION 2.3); baseline /api/v1/orders/admin/all is gone
+    assert http_client.get("/api/v1/admin/orders", headers=cust_headers).status_code == 403
+    assert http_client.get("/api/v1/admin/vouchers", headers=cust_headers).status_code == 403
     assert http_client.get("/api/v1/shipments/admin/all", headers=cust_headers).status_code == 403
     assert http_client.get("/api/v1/payments/admin/all", headers=cust_headers).status_code == 403
     # P6-03: catalogue management moved to /api/v1/admin/{collection} (API_SPECIFICATION 2.2)
     assert http_client.post("/api/v1/admin/categories", headers=cust_headers, json={"name": "Cam"}).status_code == 403
 
-    assert http_client.get("/api/v1/orders/admin/all", headers=admin_headers).status_code == 200
+    assert http_client.get("/api/v1/admin/orders", headers=admin_headers).status_code == 200
 
 
 def test_profile_and_address_crud(http_client: httpx.Client, customer_factory) -> None:

@@ -252,7 +252,7 @@ async function loadBooks() {
     grid.innerHTML = data.items.map((book) => renderBookCard(book, false)).join("");
     bindFallbackImages(grid);
     bindQuickAddButtons(grid);
-    renderPagination(pagEl, data.page, data.total_pages, (nextPage) => {
+    renderPagination(pagEl, data.page, Math.max(1, Math.ceil(data.total / data.size)), (nextPage) => {
       state.page = nextPage;
       loadBooks();
       document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });

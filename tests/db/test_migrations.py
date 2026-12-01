@@ -15,6 +15,7 @@ SERVICES = {"auth-service": "auth_db", "catalog-service": "catalog_db", "order-s
 HEADS = {s: ("0001_initial" if s == "notification-service" else "0002_expand") for s in SERVICES}
 HEADS["auth-service"] = "0003_contract"      # P6-02: Backfill + Contract for auth_db (N-09)
 HEADS["catalog-service"] = "0003_contract"   # P6-03: Backfill + Contract for catalog_db (N-09)
+HEADS["order-service"] = "0003_contract"     # P6-04: Backfill + Contract for order_db (N-09)
 
 
 def test_notification_initial_revision_is_the_target_schema():

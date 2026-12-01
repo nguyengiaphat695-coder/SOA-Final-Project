@@ -81,9 +81,16 @@ def test_allowed_sources_and_validation(ntf, internal_token):
     body = token_mail("src@test.bookstore3p.vn")
     r = ntf.post("/internal/notifications", json=body, headers=hdr(internal_token, "order-service"))
     assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_ALLOWED"             # Order cannot send token mails
-    order_mail = {"event_key": "ORDER_PLACED:BS1", "type": "ORDER_PLACED", "recipient_email": "src@test.bookstore3p.vn"}
+    # P6-04 changed this expectation (evidence: P6-04 report §12): ORDER_PLACED / ORDER_CANCELLED are now supported;
+    # payment, refund and shipment mails stay TYPE_NOT_SUPPORTED until P6-05/06.
+    later = {"event_key": "PAYMENT_CONFIRMED:BS1", "type": "PAYMENT_CONFIRMED", "recipient_email": "src@test.bookstore3p.vn"}
+    r = ntf.post("/internal/notifications", json=later, headers=hdr(internal_token, "order-service"))
+    assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_SUPPORTED"
+    code = f"BS{uuid.uuid4().hex[:8].upper()}"
+    order_mail = {"event_key": f"ORDER_PLACED:{code}", "type": "ORDER_PLACED", "recipient_email": "src@test.bookstore3p.vn",
+                  "recipient_name": "Khách", "template_data": {"order_code": code, "total": 218000, "payment_method": "COD"}}
     r = ntf.post("/internal/notifications", json=order_mail, headers=hdr(internal_token, "order-service"))
-    assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_SUPPORTED"           # order mails: later phases
+    assert r.status_code == 201, r.text
     assert ntf.post("/internal/notifications", json=body, headers=hdr(internal_token, "catalog-service")).status_code == 403
     assert ntf.post("/internal/notifications", json=body, headers=hdr("bad" * 15)).status_code == 403
     assert ntf.post("/internal/notifications/cancel", json={"event_key": body["event_key"]},

@@ -8,7 +8,7 @@ from app.config import get_settings
 from bookstore_shared.request_context import AccessLogMiddleware, RequestIdMiddleware, configure_logging
 from app.database import Base, engine, get_db
 from app.exceptions import register_exception_handlers
-from app.routers import admin_shipments, internal, shipping
+from app.routers import admin_shipments, internal, quotes, shipping
 from app.schemas import HealthView
 
 settings = get_settings()
@@ -35,6 +35,7 @@ app.add_middleware(AccessLogMiddleware)
 app.add_middleware(RequestIdMiddleware)
 register_exception_handlers(app)
 app.include_router(shipping.router)
+app.include_router(quotes.router)
 app.include_router(admin_shipments.router)
 app.include_router(internal.router)
 

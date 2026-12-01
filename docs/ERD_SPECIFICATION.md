@@ -1388,7 +1388,7 @@ Riêng sách **chưa có biến động nào** từ trước (tồn mẫu nạp 
 
 | Dữ liệu cũ | Xử lý | Bằng chứng / ghi chú |
 |---|---|---|
-| Đơn `PENDING_PAYMENT` | Giữ; `payment_deadline_at = created_at + 30 phút` | Quá hạn → UC30 xử lý sau khi bật, có truy vấn VNPay trước khi hủy |
+| Đơn VNPay `PENDING_PAYMENT` chưa có hạn | Giữ; `payment_deadline_at = created_at + 30 phút` (D-48) | Đối soát lần thử chưa rõ kết quả trước khi kích hoạt job UC30. Hạn đã có được giữ nguyên. |
 | Đơn `CONFIRMED`…`DELIVERED` | Giữ; `delivered_at` từ vận đơn | — |
 | Đơn `CANCELLED` | `cancel_reason_code = 'LEGACY_UNKNOWN'` khi không biết tác nhân; `cancel_note` = lý do cũ | Không gán `ADMIN_REQUEST`/`CUSTOMER_REQUEST` khi không có bằng chứng |
 | VNPay `PAID` có `vnp_transaction_no` **và** nhật ký IPN chữ ký hợp lệ | `PAID` | Đủ bằng chứng |

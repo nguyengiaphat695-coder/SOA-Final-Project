@@ -20,7 +20,7 @@ const state = {
 };
 
 function canCancelOrder(order) {
-  return order.status === "PENDING_PAYMENT" || (order.status === "CONFIRMED" && order.payment_method === "COD");
+  return order.status === "PENDING_PAYMENT" || order.status === "CONFIRMED"; // BR-CAN: customer, before packing
 }
 
 function renderShipmentBox(shipment) {
@@ -85,100 +85,64 @@ async function openOrderDetailModal(orderId) {
   bodyEl.innerHTML = `<div class="py-8 text-center text-sm text-gray-500">Đang tổng hợp dữ liệu từ Order, Payment và Shipping Service...</div>`;
   modal.classList.remove("hidden");
 
-  const [orderRes, paymentRes, shipRes] = await Promise.allSettled([
-    apiFetch(`/api/v1/orders/${encodeURIComponent(orderId)}`),
-    apiFetch(`/api/v1/payments/order/${encodeURIComponent(orderId)}`),
-    apiFetch(`/api/v1/shipments/order/${encodeURIComponent(orderId)}`),
-  ]);
-
-  if (orderRes.status !== "fulfilled") {
-    bodyEl.innerHTML = `<div class="p-4 rounded-xl bg-rose-50 text-rose-700 text-sm">${escapeHtml(orderRes.reason?.message || "Không tải được đơn hàng")}</div>`;
+  let data;
+  try {
+    data = await apiFetch(`/api/v1/orders/${encodeURIComponent(orderId)}`);
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="p-4 rounded-xl bg-rose-50 text-rose-700 text-sm">${escapeHtml(err.message || "Không tải được đơn hàng")}</div>`;
     return;
   }
-
-  const order = orderRes.value;
+  const order = data.order;
   titleEl.textContent = `Đơn hàng ${order.order_code}`;
   dateEl.textContent = `Đặt lúc ${formatDateTime(order.created_at)}`;
-
-  const addr = order.shipping_address || {};
-  const paymentHtml =
-    paymentRes.status === "fulfilled"
-      ? `
-      <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="font-bold text-gray-800">Thông tin thanh toán</span>
-          ${renderBadge(paymentRes.value.status, "payment")}
-        </div>
-        <div>Phương thức: <strong>${escapeHtml(paymentRes.value.method)}</strong> &bull; Mã GD: <span class="font-mono">${escapeHtml(paymentRes.value.txn_ref)}</span></div>
-        ${paymentRes.value.vnp_transaction_no ? `<div>Mã GD VNPay: <span class="font-mono">${escapeHtml(paymentRes.value.vnp_transaction_no)}</span> (${escapeHtml(paymentRes.value.vnp_bank_code || "VNPay")})</div>` : ""}
-        ${paymentRes.value.paid_at ? `<div>Thanh toán lúc: ${formatDateTime(paymentRes.value.paid_at)}</div>` : ""}
-        ${
-          order.status === "PENDING_PAYMENT" && paymentRes.value?.payment_url
-            ? `<div class="pt-1.5"><a href="${escapeHtml(paymentRes.value.payment_url)}" class="inline-flex items-center px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">Thanh toán ngay qua VNPay</a></div>`
-            : ""
-        }
-      </div>
-    `
-      : `<div class="text-xs text-gray-500">Chưa có dữ liệu thanh toán chi tiết.</div>`;
-
-  const shipHtml =
-    shipRes.status === "fulfilled"
-      ? renderShipmentBox(shipRes.value)
-      : `<div class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs text-gray-500">Vận đơn sẽ được khởi tạo ngay sau khi đơn hàng được xác nhận thanh toán.</div>`;
-
+  const actor = { CUSTOMER: "Khách hàng", ADMIN: "Quản trị viên", SYSTEM: "Hệ thống", PAYMENT: "Thanh toán", SHIPPING: "Vận chuyển" };
   bodyEl.innerHTML = `
     <div class="flex flex-wrap items-center gap-2">
       ${renderBadge(order.status, "order")}
       ${renderBadge(order.payment_status, "payment")}
       <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700 border border-gray-200">${escapeHtml(order.payment_method)}</span>
     </div>
-
-    ${
-      order.cancel_reason
-        ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800"><strong>Lý do hủy:</strong> ${escapeHtml(order.cancel_reason)}</div>`
-        : ""
-    }
-
+    ${order.cancel_note ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800"><strong>Lý do hủy:</strong> ${escapeHtml(order.cancel_note)}</div>` : ""}
+    ${order.status === "PENDING_PAYMENT" ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">Chờ thanh toán VNPay đến ${escapeHtml(formatDateTime(order.payment_deadline_at))}. Thanh toán trực tuyến mở ở giai đoạn sau; bạn có thể hủy đơn nếu không thanh toán.</div>` : ""}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs space-y-1">
-        <div class="font-bold text-gray-800 mb-1">Địa chỉ nhận hàng</div>
-        <div class="font-semibold text-gray-900">${escapeHtml(addr.recipient_name)} &bull; ${escapeHtml(addr.recipient_phone)}</div>
-        <div class="text-gray-600">${escapeHtml(addr.street_address)}, ${escapeHtml(addr.ward)}, ${escapeHtml(addr.district)}, ${escapeHtml(addr.province)}</div>
+        <div class="font-bold text-gray-800 mb-1">Địa chỉ nhận hàng (đã chụp lúc đặt)</div>
+        <div class="font-semibold text-gray-900">${escapeHtml(order.recipient_name)} &bull; ${escapeHtml(order.recipient_phone)}</div>
+        <div class="text-gray-600">${escapeHtml(order.street_address)}, ${escapeHtml(order.ward)}, ${escapeHtml(order.province)}</div>
       </div>
-      ${paymentHtml}
+      <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs space-y-1">
+        <div class="font-bold text-gray-800 mb-1">Thanh toán, voucher, hoàn tiền</div>
+        <div>Phương thức: <strong>${escapeHtml(order.payment_method)}</strong> · Trạng thái: <strong>${escapeHtml(order.payment_status)}</strong></div>
+        ${data.voucher ? `<div>Voucher <strong>${escapeHtml(data.voucher.voucher_code)}</strong>: giảm ${formatVnd(data.voucher.discount_amount)} (${escapeHtml(data.voucher.status)})</div>` : ""}
+        ${(data.refund_requests || []).map((r) => `<div>Yêu cầu hoàn ${formatVnd(r.amount)}: ${escapeHtml(r.status)} (hoàn tiền mô phỏng)</div>`).join("")}
+        <div class="text-gray-500">Vận đơn được tạo khi Shipping mở ở giai đoạn P6-06.</div>
+      </div>
     </div>
-
     <div class="border border-gray-200 rounded-xl overflow-hidden">
       <div class="bg-gray-50 px-4 py-2.5 text-xs font-extrabold text-gray-700 border-b border-gray-200">Sản phẩm trong đơn</div>
       <div class="divide-y divide-gray-100">
-        ${order.items
-          .map(
-            (item) => `
+        ${data.items.map((item) => `
           <div class="p-3.5 flex items-center gap-3">
-            <img src="${escapeHtml(item.book_cover_snapshot || FALLBACK_COVER)}" alt="${escapeHtml(item.book_title_snapshot)}" data-fallback="1" class="w-11 h-14 object-contain rounded border border-gray-100 bg-gray-50 shrink-0" />
+            <img src="${escapeHtml(item.cover_url_snapshot || FALLBACK_COVER)}" alt="" data-fallback="1" class="w-11 h-14 object-contain rounded border border-gray-100 bg-gray-50 shrink-0" />
             <div class="flex-1 min-w-0">
-              <div class="text-sm font-bold text-gray-900 truncate">${escapeHtml(item.book_title_snapshot)}</div>
-              <div class="text-xs text-gray-500">ISBN: ${escapeHtml(item.book_isbn_snapshot)} &bull; ${formatVnd(item.unit_price)} &times; ${item.quantity}</div>
+              <div class="text-sm font-bold text-gray-900 truncate">${escapeHtml(item.title_snapshot)}</div>
+              <div class="text-xs text-gray-500">${escapeHtml(item.authors_snapshot || "")} · ISBN ${escapeHtml(item.isbn_snapshot)} · ${formatVnd(item.unit_price)} &times; ${item.quantity}</div>
             </div>
             <div class="text-sm font-extrabold text-gray-900">${formatVnd(item.line_total)}</div>
-          </div>
-        `
-          )
-          .join("")}
+          </div>`).join("")}
       </div>
       <div class="bg-gray-50 px-4 py-3 border-t border-gray-200 text-xs space-y-1">
         <div class="flex justify-between text-gray-600"><span>Tiền sách</span><span>${formatVnd(order.subtotal)}</span></div>
+        <div class="flex justify-between text-gray-600"><span>Giảm giá</span><span>− ${formatVnd(order.discount_amount)}</span></div>
         <div class="flex justify-between text-gray-600"><span>Phí vận chuyển</span><span>${formatVnd(order.shipping_fee)}</span></div>
         <div class="flex justify-between text-sm font-extrabold text-[#C92127] pt-1 border-t border-gray-200"><span>Tổng cộng</span><span>${formatVnd(order.total_amount)}</span></div>
       </div>
     </div>
-
     <div class="bg-gray-50 rounded-xl p-4 border border-gray-200">
-      <div class="text-sm font-extrabold text-gray-900 mb-3">Theo dõi vận đơn</div>
-      ${shipHtml}
+      <div class="text-sm font-extrabold text-gray-900 mb-3">Dòng thời gian đơn hàng</div>
+      <ol class="space-y-1.5 text-xs">${data.history.map((h) => `<li><span class="text-gray-500">${escapeHtml(formatDateTime(h.created_at))}</span> · ${escapeHtml(h.from_status || "—")} → <strong>${escapeHtml(h.to_status)}</strong> · ${escapeHtml(actor[h.actor_type] || h.actor_type)}${h.reason ? ` · ${escapeHtml(h.reason)}` : ""}</li>`).join("")}</ol>
     </div>
   `;
-
   bindFallbackImages(bodyEl);
 }
 
@@ -201,7 +165,7 @@ async function loadMyOrders() {
   const qs = new URLSearchParams();
   if (state.status) qs.set("status", state.status);
   qs.set("page", String(state.page));
-  qs.set("page_size", String(state.page_size));
+  qs.set("size", String(state.page_size));
 
   try {
     const data = await apiFetch(`/api/v1/orders?${qs.toString()}`);
@@ -240,9 +204,9 @@ async function loadMyOrders() {
                 .map(
                   (item) => `
                 <div class="flex items-center gap-3">
-                  <img src="${escapeHtml(item.book_cover_snapshot || FALLBACK_COVER)}" alt="${escapeHtml(item.book_title_snapshot)}" data-fallback="1" class="w-12 h-16 object-contain rounded border border-gray-100 bg-gray-50 shrink-0" />
+                  <img src="${escapeHtml(item.cover_url_snapshot || FALLBACK_COVER)}" alt="${escapeHtml(item.title_snapshot)}" data-fallback="1" class="w-12 h-16 object-contain rounded border border-gray-100 bg-gray-50 shrink-0" />
                   <div class="flex-1 min-w-0">
-                    <div class="text-sm font-bold text-gray-900 truncate">${escapeHtml(item.book_title_snapshot)}</div>
+                    <div class="text-sm font-bold text-gray-900 truncate">${escapeHtml(item.title_snapshot)}</div>
                     <div class="text-xs text-gray-500">SL: ${item.quantity} &times; ${formatVnd(item.unit_price)}</div>
                   </div>
                   <div class="text-sm font-bold text-gray-800">${formatVnd(item.line_total)}</div>
@@ -251,6 +215,7 @@ async function loadMyOrders() {
                 )
                 .join("")}
               ${moreCount > 0 ? `<div class="text-xs text-gray-500 font-medium">+ ${moreCount} đầu sách khác trong đơn hàng này</div>` : ""}
+              ${!previewItems.length ? `<div class="text-xs text-gray-500">${order.item_lines || 0} đầu sách · bấm "Chi tiết" để xem</div>` : ""}
             </div>
 
             <div class="px-5 py-3.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 bg-gray-50/50">
@@ -289,7 +254,7 @@ async function loadMyOrders() {
       btn.addEventListener("click", () => openCancelModal(btn.dataset.cancelId, btn.dataset.cancelCode));
     });
 
-    renderPagination(pagEl, data.page, data.total_pages, (p) => {
+    renderPagination(pagEl, data.page, Math.max(1, Math.ceil(data.total / data.size)), (p) => {
       state.page = p;
       loadMyOrders();
     });
@@ -329,14 +294,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("cancel-order-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const orderId = document.getElementById("cancel-order-id").value;
-    const reason = document.getElementById("cancel-reason-input").value.trim();
+    const reasonCode = document.getElementById("cancel-reason-code").value;
+    const note = document.getElementById("cancel-reason-input").value.trim();
     try {
       await apiFetch(`/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {
         method: "POST",
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason_code: reasonCode, note: note || null }),
       });
       closeCancelModal();
-      showToast("Đã hủy đơn hàng và tự động hoàn tồn kho");
+      showToast("Đã hủy đơn hàng; kho được trả lại tự động");
       loadMyOrders();
     } catch (err) {
       showToast(err.message || "Không thể hủy đơn hàng", "error");

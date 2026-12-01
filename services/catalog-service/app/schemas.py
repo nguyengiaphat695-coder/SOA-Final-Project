@@ -144,18 +144,3 @@ class ReturnLine(BaseModel):
 
 class ReturnInspectionBody(BaseModel):
     lines: list[ReturnLine] = Field(min_length=1, max_length=100)
-
-
-# ---- transitional contract used by the baseline Order service until P6-04 (order_code based)
-class LegacyBatchBody(BaseModel):
-    book_ids: list[uuid.UUID] = Field(max_length=200)
-
-
-class LegacyLine(BaseModel):
-    book_id: uuid.UUID
-    quantity: int = Field(ge=1, le=99)
-
-
-class LegacyInventoryBody(BaseModel):
-    order_code: str = Field(min_length=3, max_length=80)
-    items: list[LegacyLine] = Field(default_factory=list, max_length=100)

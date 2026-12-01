@@ -1,5 +1,9 @@
 # Thiết kế Microservices và xử lý giao dịch — BookStore3P
 
+## Quyết định bổ sung P6-04
+
+Architect duyệt D-47 (FIFO chuyển tiếp) và D-48 (hạn VNPay legacy) theo N-04. Phạm vi cấu hình, các bất biến và hợp đồng che sự tồn tại của đơn người khác theo G-05 được ghi tại [Design Review Gate §0.1](DESIGN_REVIEW_GATE.md#01-quyết-định-bổ-sung-p6-04-theo-n-04-01122026).
+
 ## 1. Service và quyền sở hữu dữ liệu
 
 | Thành phần / Service | Port | Database và role | Nhóm nghiệp vụ | Trách nhiệm chính |

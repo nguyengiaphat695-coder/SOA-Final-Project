@@ -6,8 +6,9 @@ Writer — append_event() inside the business transaction:
     same number and numbers follow commit order. Events are never deleted, so MAX never goes back.
 
 Worker — OutboxWorker.run_once(), one cycle:
-    1. CLAIM (short transaction, committed): the head of every aggregate (lowest aggregate_seq among ALL its
-       PENDING events). If that head is leased by someone else or not yet due, the aggregate is skipped — a later
+    1. CLAIM (short transaction, committed): the head of every aggregate (lowest aggregate_seq among its
+       PENDING events, excluding explicitly deferred destinations during the Order transition). If that head
+       is leased by someone else or not yet due, the aggregate is skipped — a later eligible
        event is never sent before an earlier one. Each claimed event gets its own claim_token and a lease.
     2. For each claimed event: RENEW the lease (conditional on claim_token) right before sending, so a slow batch
        cannot outlive its leases; if the renewal fails the event belongs to another worker and is not sent.
@@ -95,34 +96,43 @@ class SendResult:
     ok: bool
     error: str = ""
     contract_error: bool = False     # 4xx other than 409 NOT_READY: kept and retried, but alerted
+    terminal: bool = False           # receiver gave a final business refusal (e.g. RESERVATION_CONSUMED): the event
+                                     # leaves the queue as SKIPPED with the reason kept in last_error, never as success
 
 
 Sender = Callable[[OutboxEvent], Awaitable[SendResult]]
 
-CLAIM_SQL = text("""
+CLAIM_TEMPLATE = """
 WITH heads AS (
-    SELECT DISTINCT ON (aggregate_type, aggregate_id) id, next_attempt_at, locked_until
+    SELECT DISTINCT ON (aggregate_type, aggregate_id) id, destination, next_attempt_at, locked_until
       FROM outbox_events
-     WHERE status = 'PENDING'
+     WHERE status = 'PENDING'{deferred_filter}
      ORDER BY aggregate_type, aggregate_id, aggregate_seq
 ), picked AS (
     SELECT id FROM heads
-     WHERE next_attempt_at <= now() AND (locked_until IS NULL OR locked_until < now())
+     WHERE next_attempt_at <= now() AND (locked_until IS NULL OR locked_until < now()){destination_filter}
      ORDER BY next_attempt_at, id
      LIMIT :batch
 )
 UPDATE outbox_events o
    SET claim_token = gen_random_uuid(), locked_until = now() + make_interval(secs => :lease), attempts = o.attempts + 1
   FROM picked
- WHERE o.id = picked.id AND o.status = 'PENDING' AND (o.locked_until IS NULL OR o.locked_until < now())
+ WHERE o.id = picked.id AND o.status = 'PENDING'
+   -- A concurrent retry can clear the lease and postpone delivery while this UPDATE waits on the row.
+   AND o.next_attempt_at <= now() AND (o.locked_until IS NULL OR o.locked_until < now())
 RETURNING o.id, o.event_id, o.aggregate_type, o.aggregate_id, o.aggregate_seq, o.event_type, o.destination, o.payload,
-          o.attempts, o.claim_token""")
+          o.attempts, o.claim_token"""
+CLAIM_SQL = text(CLAIM_TEMPLATE.format(deferred_filter="", destination_filter=""))
 RENEW_SQL = text("""UPDATE outbox_events SET locked_until = now() + make_interval(secs => :lease)
                      WHERE id = :id AND claim_token = :tok AND status = 'PENDING' RETURNING id""")
 DONE_SQL = text("""UPDATE outbox_events
                       SET status = :status, completed_at = now(), claim_token = NULL, locked_until = NULL, last_error = NULL,
                           payload = payload - CAST(:keys AS text[])
                     WHERE id = :id AND claim_token = :tok AND status = 'PENDING' RETURNING id""")
+TERMINAL_SQL = text("""UPDATE outbox_events
+                          SET status = 'SKIPPED', completed_at = now(), claim_token = NULL, locked_until = NULL, last_error = :err,
+                              payload = payload - CAST(:keys AS text[])
+                        WHERE id = :id AND claim_token = :tok AND status = 'PENDING' RETURNING id""")
 RETRY_SQL = text("""UPDATE outbox_events
                        SET next_attempt_at = now() + make_interval(secs => :delay), last_error = :err,
                            claim_token = NULL, locked_until = NULL
@@ -130,9 +140,16 @@ RETRY_SQL = text("""UPDATE outbox_events
 
 
 class OutboxWorker:
+    """FIFO per aggregate. Only explicitly deferred destinations are excluded when selecting its head (D-47).
+
+    If destinations is supplied, only those destinations can be claimed. A disabled destination that is
+    not deferred still blocks its aggregate when it is the head. Auth uses unrestricted aggregate FIFO.
+    """
+
     def __init__(self, engine, sender: Sender, *, lease_s: float = 30.0, batch_size: int = 5, send_timeout_s: float = 5.0,
                  backoff_s: tuple = DEFAULT_BACKOFF, sensitive_keys: tuple = SENSITIVE_KEYS,
-                 hooks: dict[str, Callable[[OutboxEvent], Any]] | None = None):
+                 hooks: dict[str, Callable[[OutboxEvent], Any]] | None = None,
+                 destinations=None, deferred_destinations=()):
         # Worst case every send in the batch hits its timeout and each event also pays its own claim/renew/record
         # round trips (budget 1 s per event): the whole batch must still finish inside the lease.
         if batch_size < 1 or batch_size * (send_timeout_s + 1.0) > lease_s:
@@ -144,6 +161,14 @@ class OutboxWorker:
         self.lease_s, self.batch_size, self.backoff_s = lease_s, batch_size, backoff_s
         self.sensitive_keys = list(sensitive_keys)
         self.hooks = hooks or {}
+        self.destinations = sorted(destinations) if destinations is not None else None
+        self.deferred_destinations = sorted(deferred_destinations)
+        if self.deferred_destinations and (self.destinations is None or set(self.destinations) & set(self.deferred_destinations)):
+            raise ValueError("Deferred destinations must be excluded from the enabled destinations")
+        deferred_filter = " AND destination <> ALL(CAST(:deferred AS text[]))" if self.deferred_destinations else ""
+        dest_filter = " AND destination = ANY(CAST(:dests AS text[]))" if self.destinations is not None else ""
+        self.claim_sql = (text(CLAIM_TEMPLATE.format(deferred_filter=deferred_filter, destination_filter=dest_filter))
+                          if deferred_filter or dest_filter else CLAIM_SQL)
 
     async def _hook(self, name: str, ev: OutboxEvent) -> None:
         fn = self.hooks.get(name)
@@ -154,7 +179,12 @@ class OutboxWorker:
 
     async def claim(self) -> list[OutboxEvent]:
         async with self.engine.begin() as conn:
-            rows = (await conn.execute(CLAIM_SQL, {"batch": self.batch_size, "lease": self.lease_s})).all()
+            params = {"batch": self.batch_size, "lease": self.lease_s}
+            if self.destinations is not None:
+                params["dests"] = self.destinations
+            if self.deferred_destinations:
+                params["deferred"] = self.deferred_destinations
+            rows = (await conn.execute(self.claim_sql, params)).all()
         return [OutboxEvent(*r) for r in rows]
 
     async def _exec(self, sql, params) -> bool:
@@ -193,6 +223,11 @@ class OutboxWorker:
         if result.ok:
             ok = await self._exec(DONE_SQL, {"status": "DISPATCHED", "keys": self.sensitive_keys, "id": ev.id, "tok": ev.claim_token})
             outcome = "dispatched" if ok else "lease_lost"
+        elif result.terminal:
+            ok = await self._exec(TERMINAL_SQL, {"err": result.error[:500], "keys": self.sensitive_keys, "id": ev.id, "tok": ev.claim_token})
+            outcome = "terminal" if ok else "lease_lost"
+            log.warning("outbox terminal refusal (needs operator review): destination=%s event_type=%s aggregate=%s error=%s",
+                        ev.destination, ev.event_type, ev.aggregate_id, result.error[:200])
         else:
             ok = await self._exec(RETRY_SQL, {"delay": self._delay(ev.attempts), "err": result.error[:500], "id": ev.id, "tok": ev.claim_token})
             outcome = ("contract_error" if result.contract_error else "retry") if ok else "lease_lost"
@@ -243,9 +278,11 @@ class HttpEventSender:
     """Delivers events to `/internal/*` endpoints. routes[(destination, event_type)] = (method, path template
     formatted with the event body, e.g. "/internal/reservations/{order_id}/release"); base_urls[destination] = URL."""
 
-    def __init__(self, client, base_urls: dict[str, str], routes: dict[tuple[str, str], tuple[str, str]], contract=None):
+    def __init__(self, client, base_urls: dict[str, str], routes: dict[tuple[str, str], tuple[str, str]], contract=None,
+                 terminal_codes=frozenset()):
         from .contracts import OUTBOX_SEND
         self.client, self.base_urls, self.routes = client, base_urls, routes
+        self.terminal_codes = frozenset(terminal_codes)
         self.contract = contract or OUTBOX_SEND
         self.max_duration_s = self.contract.max_duration_s     # checked against the worker's lease budget
 
@@ -267,4 +304,6 @@ class HttpEventSender:
         code = reply.body.get("error", {}).get("code") if isinstance(reply.body, dict) else None
         if reply.status_code == 409 and code == "NOT_READY":
             return SendResult(False, "NOT_READY")
+        if code in self.terminal_codes and 400 <= reply.status_code < 500:
+            return SendResult(False, f"TERMINAL {reply.status_code} {code}", terminal=True)
         return SendResult(False, f"HTTP {reply.status_code} {code or ''}".strip(), contract_error=True)

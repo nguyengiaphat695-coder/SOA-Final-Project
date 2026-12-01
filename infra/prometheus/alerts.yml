@@ -1,0 +1,25 @@
+# Operational alerts (BR-OBX-06, BR-RPT-08). Visible at Prometheus /alerts and on Grafana.
+groups:
+  - name: outbox
+    rules:
+      - alert: OutboxEventsWaiting
+        # An event waiting > 10 minutes: consumer down, or (P6-04) consumer not deployed yet (payment, shipping).
+        expr: max by (job, destination) (outbox_oldest_pending_age_seconds) > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox {{ $labels.job }} -> {{ $labels.destination }} has events waiting more than 10 minutes"
+      - alert: OutboxTerminalRefusal
+        # A receiver refused a command for good (e.g. release after hand-over): needs an operator.
+        expr: increase(outbox_dispatch_total{outcome="terminal"}[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outbox {{ $labels.job }} -> {{ $labels.destination }}: terminal refusal, check the order"
+      - alert: OrderCreatingRecovered
+        expr: increase(order_recovered_creating_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "REC-01 failed stale CREATING orders (a Saga process died or hung)"

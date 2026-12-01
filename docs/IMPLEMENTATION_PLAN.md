@@ -143,6 +143,23 @@ Không dồn kiểm thử migration đến cuối dự án.
 | Test hồi quy | REPRO-01 (giá đổi → `409`), REPRO-02 (sách ngừng bán hiển thị trong giỏ), REPRO-03 (hai checkout đồng thời → 1 đơn), REPRO-04 (cùng khóa sau `FAILED` → 1 Saga), REPRO-11 (Order chết sau giữ kho → `FAILED`, tồn trở lại); dừng Catalog khi đặt hàng → `503`, lệnh trả kho chờ trong outbox rồi được gửi (AC-CHK-06); ép Saga và worker cùng chạy → không bao giờ vừa `FAILED` vừa `CONFIRMED`; TC-06, TC-13, TC-14 baseline |
 | Tiêu chí thoát | Đơn COD tạo được qua Gateway; sự kiện tạo COD/vận đơn nằm `PENDING` trong outbox chờ P6-06 mà không mất; đo thời gian request xấu nhất ≤ 30 s |
 
+**Đóng P6-04 theo N-04.** Áp dụng D-47 và D-48 trong Design Review Gate §0.1. Kiểm FIFO theo đơn giữa các đích đang bật, khi lỗi/retry/lease, khi bật lại đích, khi hai worker tranh claim và khi Order chết sau HTTP đến consumer thật. Phần tích hợp chưa có consumer dùng test phía phát và giữ trạng thái chưa kiểm chứng phía nhận. Dữ liệu legacy tiếp tục đối soát trước khi bật job hết hạn. P6-10 phải tắt `ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS` và bật mọi consumer theo thiết kế.
+
+**Architect, 01/12/2026 — CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED.** AC-CHK-05 **PASS** hoàn chỉnh tại P6-04 (Auth S9 và kiểm trước TX1 của Order). AC-OBX-02/03 đạt với consumer đang hoạt động đã kiểm chứng. Hồi quy 337 PASS, 1 FAIL, 0 SKIP, 6 XFAIL được chấp thuận cùng kiểm tập trung 42/42, Cart sau đồng bộ test 7/7, ca đồng thời lặp 3/3, Gateway 10/10 và Outbox 24/24. [Báo cáo nghiệm thu](P6_04_VERIFICATION_REPORT.md)
+
+P6-05/06 chịu trách nhiệm triển khai và kiểm consumer Payment/Shipping, các AC phụ thuộc, cùng FIFO toàn aggregate khi đủ consumer. P6-02 tiếp tục theo dõi Gmail thật và ngrok. Migration Catalog legacy P6-03 giữ **PARTIAL**. AC-MIG-01 của P6-00 giữ **NOT PASSED** đến khi có bằng chứng nghiệm thu tổng thể ở P6-10.
+
+| Test `XFAIL(strict)` tạm giữ | Phase chịu trách nhiệm và kỳ vọng khi gỡ |
+|---|---|
+| `test_cod_delivery_lifecycle_after_shipping` | P6-06. Shipping tiêu thụ `CREATE_SHIPMENT`, bàn giao và giao hàng theo trạng thái; xác minh COD và tồn thực tế. |
+| `test_vnpay_invalid_signature_rejected` | P6-05. IPN sai chữ ký bị từ chối, không ghi tác động. |
+| `test_vnpay_ipn_success_creates_shipment_and_is_idempotent` | P6-05 kiểm IPN lặp và phát đúng một lệnh vận đơn. P6-06 kiểm lệnh tạo vận đơn có đúng một tác động. |
+| `test_vnpay_return_url_success_confirms_order` | P6-05 thay kỳ vọng baseline. Return chỉ đọc, không tự chuyển trạng thái thanh toán hoặc đơn. |
+| `test_vnpay_failed_callback_cancels_order_and_releases_stock` | P6-05 kiểm riêng kết quả lần thử, trạng thái đơn, ân hạn và kết quả QueryDR theo BR-PAY/RCN. IPN thất bại không tự hủy đơn. |
+| `test_customer_cannot_cancel_paid_vnpay` | P6-05 kiểm quy tắc cho phép khách hủy đơn đã trả khi `CONFIRMED` trước `PROCESSING`, ghi đúng một yêu cầu hoàn. P6-06 kiểm tác động hoàn tiền ở consumer. |
+
+Gỡ `XFAIL` khi nghiệp vụ và bằng chứng tương ứng hoàn tất. Trong P6-04 giữ đủ sáu test, không tính vào PASS.
+
 ### P6-05. Payment và VNPay
 
 | Mục | Nội dung |
@@ -209,6 +226,8 @@ Không dồn kiểm thử migration đến cuối dự án.
 | AC | AC-OPS-01, AC-API-01, AC-NTF-03, AC-RCN-05, AC-MIG-01 (diễn tập), cùng toàn bộ AC của P6-02 … P6-09 chạy lại trên môi trường đầy đủ |
 | Test hồi quy | REPRO-01 … REPRO-12 toàn bộ; bộ tích lũy đầy đủ |
 | Tiêu chí thoát | Mọi AC MUST qua; mọi mục NOT VERIFIED hoặc đã có bằng chứng, hoặc được ghi rõ lý do chưa kiểm; chủ dự án duyệt trước demo |
+
+**Điều kiện nghiệm thu tích hợp:** tắt `ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS`, bật toàn bộ consumer theo thiết kế và kiểm FIFO toàn aggregate trên các luồng thật. Xác minh AC-MIG-01 trên bản sao legacy và ghi bằng chứng Gmail thật, ngrok, Payment và Shipping.
 
 ## 5. Bảng REPRO → giai đoạn
 

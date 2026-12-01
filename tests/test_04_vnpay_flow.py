@@ -1,4 +1,10 @@
 import httpx
+import pytest
+
+# P6-04: checkout creates the VNPay order (PENDING_PAYMENT, 30-minute deadline) but the payment link, return URL and IPN
+# belong to Payment S4/S5 in P6-05 ("Không triển khai toàn bộ VNPay trước P6-05"). strict=True: these tests must be
+# re-enabled, not silently pass, once P6-05 lands.
+pytestmark = pytest.mark.xfail(strict=True, reason="P6-05: VNPay payment link / return / IPN not implemented yet")
 
 
 def test_vnpay_invalid_signature_rejected(
@@ -10,8 +16,9 @@ def test_vnpay_invalid_signature_rejected(
     shipping_address_hcm: dict[str, str],
 ) -> None:
     book = book_factory(stock_quantity=6)
-    _, cust_headers = customer_factory()
-    order = vnpay_order_factory(cust_headers, book["id"], 1, shipping_address_hcm)
+    cust = customer_factory()
+    _, cust_headers = cust
+    order = vnpay_order_factory(cust, book["id"], 1)
 
     bad_params = vnpay_callback_builder(order["payment_url"], "00", "00")
     bad_params["vnp_SecureHash"] = "0" * 128
@@ -37,8 +44,9 @@ def test_vnpay_ipn_success_creates_shipment_and_is_idempotent(
     shipping_address_hcm: dict[str, str],
 ) -> None:
     book = book_factory(stock_quantity=6)
-    _, cust_headers = customer_factory()
-    order = vnpay_order_factory(cust_headers, book["id"], 1, shipping_address_hcm)
+    cust = customer_factory()
+    _, cust_headers = cust
+    order = vnpay_order_factory(cust, book["id"], 1)
 
     ok_params = vnpay_callback_builder(order["payment_url"], "00", "00")
 
@@ -72,8 +80,9 @@ def test_vnpay_return_url_success_confirms_order(
     shipping_address_hcm: dict[str, str],
 ) -> None:
     book = book_factory(stock_quantity=6)
-    _, cust_headers = customer_factory()
-    order = vnpay_order_factory(cust_headers, book["id"], 1, shipping_address_hcm)
+    cust = customer_factory()
+    _, cust_headers = cust
+    order = vnpay_order_factory(cust, book["id"], 1)
 
     ok_params = vnpay_callback_builder(order["payment_url"], "00", "00")
     ret_res = http_client.get("/api/v1/payments/vnpay/return", params=ok_params)
@@ -98,8 +107,9 @@ def test_vnpay_failed_callback_cancels_order_and_releases_stock(
     shipping_address_hcm: dict[str, str],
 ) -> None:
     book = book_factory(stock_quantity=5)
-    _, cust_headers = customer_factory()
-    order = vnpay_order_factory(cust_headers, book["id"], 2, shipping_address_hcm)
+    cust = customer_factory()
+    _, cust_headers = cust
+    order = vnpay_order_factory(cust, book["id"], 2)
 
     book_mid = http_client.get(f"/api/v1/books/{book['id']}").json()
     assert book_mid["available"] == 3

@@ -23,6 +23,13 @@ Architect đã kiểm tra trực tiếp tám tài liệu bàn giao, tính toàn 
 
 **Đóng băng phạm vi sản phẩm:** không bổ sung chức năng kinh doanh mới hoặc microservice mới. Không tuyên bố giảng viên đã duyệt. Không tuyên bố DDL, VNPay, Gmail hoặc ngrok đã VERIFIED. Phase 06 chỉ được làm **P6-00**; P6-01 trở đi cần nghiệm thu P6-00 trước.
 
+### 0.1. Quyết định bổ sung P6-04 theo N-04 (01/12/2026)
+
+- **D-47 – FIFO của Order trong triển khai chuyển tiếp.** Duyệt opt-in `ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS=true` cho môi trường chuyển tiếp/test/demo có kiểm soát. Danh sách `ORDER_OUTBOX_DESTINATIONS` xác định consumer bật. Trong số Payment và Shipping, chỉ đích bị tắt rõ ràng do consumer chưa triển khai được loại khỏi tập chọn head. Các đích đang bật dùng chung một FIFO theo đơn. Lỗi mạng, 5xx, backoff hoặc lease ở head đang bật vẫn chặn sự kiện sau. Giữ nguyên hàng, `aggregate_seq`, fencing và alert. Auth giữ FIFO toàn người dùng. Tắt opt-in khi đủ consumer và bắt buộc tắt ở P6-10.
+- **D-48 – Hạn thanh toán legacy.** Dùng `created_at + 30 phút` khi chưa có hạn, theo ERD 10.4. Trước khi kích hoạt job hết hạn, đối soát lần thử chưa rõ bằng chứng theo BR-RCN. Chưa duyệt nâng cấp volume gốc. AC-MIG-01 tiếp tục NOT PASSED.
+- **Áp dụng quyết định G-05/D-45 cho Order.** Chi tiết và hủy đơn của khách trả cùng `404 ORDER_NOT_FOUND` cho ID không tồn tại và ID thuộc khách khác. Đồng bộ các mô tả còn ghi `403` vì §1.1 API và G-05 yêu cầu che sự tồn tại của tài nguyên. `403` của xác thực phân quyền ở vai trò và tài khoản vẫn theo quy tắc từng endpoint.
+- **Nghiệm thu cuối P6-04 (01/12/2026): CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED.** Architect chấp thuận D-47, D-48, G-05, AC-OBX-02/03 trong phạm vi consumer đã kiểm và bằng chứng kết hợp của bản đóng. Hồi quy tích lũy ghi 337 PASS, 1 FAIL, 0 SKIP, 6 XFAIL. Ca Cart từng lỗi đã đạt trong lượt chạy riêng sau sửa đồng bộ test. Theo dõi tích hợp ở các phase đã giao và tạo checkpoint Git cục bộ. [Báo cáo nghiệm thu P6-04](P6_04_VERIFICATION_REPORT.md)
+
 ## 1. Tóm tắt điều hành
 
 | Hạng mục | Kết quả |

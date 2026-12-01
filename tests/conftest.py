@@ -1,7 +1,9 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
+import time
 import urllib.parse
 import uuid
 from pathlib import Path
@@ -86,9 +88,29 @@ def admin_headers(http_client: httpx.Client) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def verify_email_via_mailpit(http_client: httpx.Client, email: str) -> None:
+    """P6-04: ordering needs a verified e-mail (BR-CHK-01). The test stack sends mail to Mailpit (BR-NTF-12)."""
+    mailpit = get_config("MAILPIT_URL", "http://127.0.0.1:8025").rstrip("/")
+    with httpx.Client(base_url=mailpit, timeout=10.0) as m:
+        msgs: list = []
+        for _ in range(80):
+            msgs = m.get("/api/v1/search", params={"query": f'to:"{email}"'}).json().get("messages", [])
+            if msgs:
+                break
+            time.sleep(0.25)
+        assert msgs, f"Khong thay thu xac minh cho {email} trong Mailpit ({mailpit})"
+        text = m.get(f"/api/v1/message/{msgs[0]['ID']}").json()["Text"]
+    token = re.search(r"#token=([\w-]+)", text).group(1)
+    res = http_client.post("/api/v1/auth/verify-email", json={"token": token})
+    assert res.status_code == 200, f"Xac minh email that bai: {res.text}"
+
+
 @pytest.fixture(scope="session")
-def customer_factory(http_client: httpx.Client) -> Callable[[], tuple[dict, dict[str, str]]]:
-    def _create_customer() -> tuple[dict, dict[str, str]]:
+def customer_factory(http_client: httpx.Client) -> Callable[..., tuple[dict, dict[str, str]]]:
+    """P6-04: by default the customer is ready to order — e-mail verified and one default address in the address book
+    (orders take an address_id, never a free-form address: BR-CHK-02). user["address_id"] holds that address."""
+
+    def _create_customer(ready: bool = True) -> tuple[dict, dict[str, str]]:
         suffix = uuid.uuid4().hex[:10]
         email = f"e2e_{suffix}@test.bookstore3p.vn"
         password = secrets.token_urlsafe(18) + "a1"     # BR-AUTH-01: letters and digits (P6-02)
@@ -102,15 +124,46 @@ def customer_factory(http_client: httpx.Client) -> Callable[[], tuple[dict, dict
             },
         )
         assert reg.status_code == 201, f"Dang ky khach that bai: {reg.text}"
+        if ready:
+            verify_email_via_mailpit(http_client, email)
         login = http_client.post(
             "/api/v1/auth/login",
             json={"email": email, "password": password},
         )
         assert login.status_code == 200, f"Dang nhap khach that bai: {login.text}"
         data = login.json()
-        return data["user"], {"Authorization": f"Bearer {data['access_token']}"}
+        headers = {"Authorization": f"Bearer {data['access_token']}"}
+        user = dict(data["user"], email=email)
+        if ready:
+            addr = http_client.post("/api/v1/users/me/addresses", headers=headers, json={
+                "recipient_name": "Nguyen Van A", "recipient_phone": "0901234567", "province": "Thành phố Hồ Chí Minh",
+                "ward": "Phường Tân Mỹ", "street_address": "19 Nguyễn Hữu Thọ", "is_default": True})
+            assert addr.status_code == 201, f"Tao dia chi that bai: {addr.text}"
+            user["address_id"] = addr.json()["id"]
+        return user, headers
 
     return _create_customer
+
+
+@pytest.fixture(scope="session")
+def place_order(http_client: httpx.Client) -> Callable[..., tuple[httpx.Response, dict]]:
+    """P6-04 checkout (UC10): preview, then POST /orders with exactly what the customer saw (BR-CHK-02, BR-PRC-03)."""
+
+    def _place(headers: dict[str, str], address_id: str, payment_method: str = "COD", voucher_code: str | None = None,
+               idempotency_key: str | None = None, fault: str | None = None) -> tuple[httpx.Response, dict]:
+        pv = http_client.post("/api/v1/checkout/preview", headers=headers, json={"address_id": address_id, "voucher_code": voucher_code})
+        assert pv.status_code == 200, f"Xem truoc don that bai: {pv.text}"
+        p = pv.json()
+        body = {"address_id": address_id, "address_version": p["address_version"], "payment_method": payment_method,
+                "voucher_code": voucher_code,
+                "seen": {"lines": [{"book_id": x["book_id"], "quantity": x["quantity"], "unit_price": x["unit_price"]} for x in p["lines"]],
+                         "discount": p["discount"], "shipping_fee": p["shipping_fee"]}}
+        extra = {"X-Test-Fault": fault} if fault else {}
+        res = http_client.post("/api/v1/orders", headers={**headers, **extra, "Idempotency-Key": idempotency_key or f"t-{uuid.uuid4().hex}"},
+                               json=body, timeout=60.0)
+        return res, p
+
+    return _place
 
 
 @pytest.fixture(scope="session")
@@ -179,28 +232,19 @@ def book_factory(
 
 
 @pytest.fixture(scope="session")
-def vnpay_order_factory(http_client: httpx.Client) -> Callable[[dict[str, str], str, int, dict[str, str]], dict]:
-    def _create(
-        cust_headers: dict[str, str],
-        book_id: str,
-        quantity: int,
-        shipping_address: dict[str, str],
-    ) -> dict:
-        add_res = http_client.post(
-            "/api/v1/cart/items",
-            headers=cust_headers,
-            json={"book_id": book_id, "quantity": quantity},
-        )
-        assert add_res.status_code == 200
-        order_res = http_client.post(
-            "/api/v1/orders",
-            headers={**cust_headers, "Idempotency-Key": f"vnp-{uuid.uuid4().hex}"},
-            json={"shipping_address": shipping_address, "payment_method": "VNPAY"},
-        )
-        assert order_res.status_code == 201
-        order = order_res.json()
+def vnpay_order_factory(http_client: httpx.Client, place_order) -> Callable[..., dict]:
+    """P6-04 checkout flow. The payment link needs Payment S4 (P6-05); until then the VNPay tests are xfail(strict)."""
+
+    def _create(cust: tuple[dict, dict[str, str]], book_id: str, quantity: int, shipping_address: dict | None = None) -> dict:
+        user, cust_headers = cust
+        add_res = http_client.post("/api/v1/cart/items", headers=cust_headers, json={"book_id": book_id, "quantity": quantity})
+        assert add_res.status_code == 200, add_res.text
+        order_res, _ = place_order(cust_headers, user["address_id"], "VNPAY")
+        assert order_res.status_code == 201, order_res.text
+        order = dict(order_res.json())
+        order["id"] = order["order_id"]
         assert order["status"] == "PENDING_PAYMENT"
-        assert order["payment_url"]
+        assert order["payment_url"], "P6-05: chua co lien ket thanh toan VNPay (Payment S4)"
         return order
 
     return _create

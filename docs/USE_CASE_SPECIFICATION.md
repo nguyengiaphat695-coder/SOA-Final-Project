@@ -369,14 +369,14 @@ Mẫu: mỗi Use Case có bảng thông tin, luồng chính (C), luồng thay th
 | Kích hoạt | Khách mở "Đơn hàng của tôi" hoặc một đơn |
 | Tiền điều kiện | Đã đăng nhập; là chủ đơn |
 | Hậu điều kiện thành công | Thông tin đơn được hiển thị; không đổi dữ liệu |
-| Hậu điều kiện thất bại | `403` hoặc `404`; không lộ đơn của người khác |
+| Hậu điều kiện thất bại | `404 ORDER_NOT_FOUND` cho đơn của người khác hoặc ID không tồn tại |
 | Mức · Hiện trạng | MUST · [HT] danh sách, chi tiết, vận đơn; chưa có lịch sử trạng thái; nút thanh toán ở danh sách không hiện |
 
 **C.** (1) Xem danh sách đơn của mình (không gồm đơn `FAILED`), lọc theo trạng thái. (2) Mở chi tiết: ảnh chụp sách, địa chỉ, voucher, phí, tổng; **dòng thời gian trạng thái**; thanh toán (lần được tính, khoản dư nếu có); hoàn tiền (nhãn "mô phỏng"); vận đơn và hành trình.
 
 **A1.** Đơn `PENDING_PAYMENT` → nút "Thanh toán" (UC12). **A2.** Đơn hủy được → nút "Hủy" (UC14). **A3 (COULD).** Đơn đã kết thúc → "Mua lại" (UC16).
 
-**E1.** Đơn của người khác → `403`. **E2.** Không tồn tại → `404`.
+**E1.** Đơn của người khác → `404 ORDER_NOT_FOUND`. **E2.** Không tồn tại → cùng phản hồi `404 ORDER_NOT_FOUND`.
 
 **Quy tắc:** BR-ORD-03/06, BR-CHK-08, BR-PAY-11, INV-A-01 · **FR:** FR-ORD-05, FR-ORD-08, FR-SHP-07 · **AC:** AC-ORD-01, AC-ORD-02, AC-PAY-12; TC-12 [HT]
 
@@ -396,7 +396,7 @@ Mẫu: mỗi Use Case có bảng thông tin, luồng chính (C), luồng thay th
 
 **A1.** Đơn `PENDING_PAYMENT` có lần thử đang chờ → vẫn hủy; nếu tiền đến sau → khoản dư, hoàn (UC12 E5).
 
-**E1.** Đơn `PROCESSING` trở đi → `409`. **E2.** Đã hủy → `409 ALREADY_CANCELLED`. **E3.** Hủy cùng lúc với bàn giao → chỉ một thao tác thắng. **E4.** Service phụ thuộc ngừng → đơn vẫn hủy; lệnh trong outbox thực hiện khi service hồi phục.
+**E1.** Đơn `PROCESSING` trở đi → `409`. **E2.** Đã hủy → `409 ALREADY_CANCELLED`. **E3.** Hủy cùng lúc với bàn giao → chỉ một thao tác thắng. **E4.** Service phụ thuộc ngừng → đơn vẫn hủy; lệnh trong outbox thực hiện khi service hồi phục. **E5.** Đơn của khách khác hoặc ID không tồn tại → `404 ORDER_NOT_FOUND` theo G-05.
 
 **Quy tắc:** BR-CAN-01…04, BR-VOU-11, BR-REF-02, BR-OBX-02 · **FR:** FR-ORD-06, FR-INV-03, FR-VOU-03 · **AC:** AC-CAN-01/02/03, AC-VOU-02/05/07, AC-OBX-02; TC-11 [HT]
 

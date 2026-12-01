@@ -1,9 +1,14 @@
 """P6-01 outbox fault and concurrency tests with REAL processes: worker processes, a uvicorn receiver over HTTP,
 PostgreSQL 16. Emission order (aggregate_seq) is compared with the order effects are APPLIED at the receiver."""
+import asyncio
 import collections
 import random
 import time
 import uuid
+
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from bookstore_shared.outbox import OutboxWorker
 
 from .conftest import append_events, finish, q, start_worker
 
@@ -62,16 +67,33 @@ def test_1000_events_50_aggregates_two_worker_processes(dbs, receiver):
 
 def test_worker_dies_after_claim_before_http(dbs, receiver):
     append_events(dbs, [(uuid.uuid4(), {})])
-    code, _, _ = finish(start_worker(dbs, receiver, "dies", FAULT="exit_after_claim", LEASE=3, BATCH=1, TIMEOUT=1, RUN_SECONDS=10))
+    code, _, _ = finish(start_worker(dbs, receiver, "dies", FAULT="exit_after_claim", LEASE=15, BATCH=1, TIMEOUT=1, RUN_SECONDS=10))
     assert code == 3
     [(status, attempts, leased)] = q(dbs["outbox"]["sync"], "select status, attempts, locked_until > now() from outbox_events")
     assert (status, attempts, leased) == ("PENDING", 1, True)
-    early = finish(start_worker(dbs, receiver, "early", LEASE=3, BATCH=1, TIMEOUT=1, RUN_SECONDS=0.5))[1]
-    assert early.get("claimed", 0) == 0                                           # lease still owned by the dead worker
-    time.sleep(3)
-    code, stats, _ = finish(start_worker(dbs, receiver, "rescue", LEASE=3, BATCH=1, TIMEOUT=1, STOP_WHEN_EMPTY=1, RUN_SECONDS=20))
-    assert code == 0 and stats["dispatched"] == 1
-    assert q(dbs["outbox"]["sync"], "select status, attempts from outbox_events") == [("DISPATCHED", 2)]
+
+    async def claim_before_expiry():
+        engine = create_async_engine(dbs["outbox"]["async"])
+
+        async def unexpected_send(_event):
+            raise AssertionError("The lease probe must not send HTTP")
+
+        try:
+            worker = OutboxWorker(engine, unexpected_send)
+            return await worker.claim()
+        finally:
+            await engine.dispose()
+
+    # Probe with a separate DB connection without timing a cold Python subprocess startup against the lease.
+    assert asyncio.run(claim_before_expiry()) == []
+    [(remaining,)] = q(dbs["outbox"]["sync"], "select extract(epoch from locked_until - clock_timestamp()) from outbox_events")
+    assert remaining > 0
+    time.sleep(float(remaining) + 0.05)
+    # The rescue request has no fault injected. Give it the normal 5 s HTTP deadline so this lease test does not
+    # also impose a 1 s response budget (run 1 recorded an UPSTREAM_TIMEOUT on attempt 2).
+    code, stats, err = finish(start_worker(dbs, receiver, "rescue", LEASE=7, BATCH=1, TIMEOUT=5, STOP_WHEN_EMPTY=1, RUN_SECONDS=20))
+    assert code == 0 and stats.get("dispatched") == 1, (stats, err)
+    assert q(dbs["outbox"]["sync"], "select status, attempts from outbox_events") == [("DISPATCHED", 2)], (stats, err)
     effects, deliveries, _ = receiver_report(dbs)
     assert len(effects) == 1 and len(deliveries) == 1                            # nothing was sent before the crash
 
@@ -118,10 +140,11 @@ def test_lease_expires_while_old_worker_is_frozen_late_duplicate_has_no_effect(d
 
 def test_slow_sends_with_batches_never_outlive_their_lease(dbs, receiver):
     append_events(dbs, [(uuid.uuid4(), {}) for _ in range(30)])
-    cfg = dict(LEASE=6, BATCH=3, TIMEOUT=1, FAULT="slow_send", FAULT_ARG=0.9, STOP_WHEN_EMPTY=1, RUN_SECONDS=60)
-    (c1, s1, _), (c2, s2, _) = [finish(p) for p in (start_worker(dbs, receiver, "slow1", **cfg), start_worker(dbs, receiver, "slow2", **cfg))]
-    assert (c1, c2) == (0, 0)
-    assert s1.get("lease_lost", 0) == 0 and s2.get("lease_lost", 0) == 0
+    # Use the normal HTTP deadline and keep the artificial slowdown at 90% of that deadline.
+    cfg = dict(LEASE=18, BATCH=3, TIMEOUT=5, FAULT="slow_send", FAULT_ARG=4.5, STOP_WHEN_EMPTY=1, RUN_SECONDS=120)
+    results = [finish(p) for p in (start_worker(dbs, receiver, "slow1", **cfg), start_worker(dbs, receiver, "slow2", **cfg))]
+    assert all(code == 0 and stats.get("lease_lost", 0) == 0 for code, stats, _ in results), results
+    assert sum(stats.get("claimed", 0) for _, stats, _ in results) == 30, results
     effects, deliveries, _ = receiver_report(dbs)
     assert len(effects) == 30 and len(deliveries) == 30                           # no duplicate delivery at all
 

@@ -151,6 +151,10 @@ class SmtpWorker:
         if not s.smtp_configured:                                   # BR-NTF-08
             ok = await self._exec(FINAL_SQL, {**params, "status": "SKIPPED", "err": "SMTP_NOT_CONFIGURED", "mid": None})
             return self._count(item, "skipped" if ok else "lost")
+        if not s.recipient_allowed(item.recipient_email):              # demo guard: never mail outside the team's mailboxes
+            ok = await self._exec(FINAL_SQL, {**params, "status": "SKIPPED", "err": "RECIPIENT_NOT_ALLOWED", "mid": None})
+            log.info("notification %s type=%s skipped: recipient not in SMTP_ALLOWED_RECIPIENTS", item.id, item.type)
+            return self._count(item, "skipped" if ok else "lost")
         data = item.template_data
         if isinstance(data, str):
             import json

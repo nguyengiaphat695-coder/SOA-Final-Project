@@ -1,4 +1,5 @@
-"""Mail bodies. P6-02 covers only the two account mails (EMAIL_VERIFICATION, PASSWORD_RESET); order mails come in P6-04+.
+"""Mail bodies. P6-02: account mails (EMAIL_VERIFICATION, PASSWORD_RESET). P6-04: ORDER_PLACED, ORDER_CANCELLED.
+Other order mails (PAYMENT_CONFIRMED, REFUND_*, SHIPMENT_HANDED_OVER) are enabled with their phases (P6-05/P6-06).
 
 BR-NTF-10: no password, full address or phone number in any mail.
 """
@@ -7,7 +8,7 @@ import html
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate
 
-SUPPORTED = {"EMAIL_VERIFICATION", "PASSWORD_RESET"}
+SUPPORTED = {"EMAIL_VERIFICATION", "PASSWORD_RESET", "ORDER_PLACED", "ORDER_CANCELLED"}
 TOKEN_TYPES = {"EMAIL_VERIFICATION", "PASSWORD_RESET"}
 
 
@@ -41,11 +42,46 @@ def _content(ntf_type: str, name: str, link: str, data: dict) -> tuple[str, str,
     return subject, text, body
 
 
+STATUS_VI = {"CONFIRMED": "Đã xác nhận", "PENDING_PAYMENT": "Chờ thanh toán", "CANCELLED": "Đã hủy"}
+
+
+def _vnd(amount) -> str:
+    try:
+        return f"{int(amount):,}".replace(",", ".") + " ₫"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _order_content(ntf_type: str, name: str, data: dict) -> tuple[str, str, str]:
+    """BR-NTF-10: order code, recipient name, total, status, link to the order page. No address, phone or card data."""
+    code, url = str(data.get("order_code", "")), str(data.get("order_url", ""))
+    status = STATUS_VI.get(str(data.get("status", "")), str(data.get("status", "")))
+    if ntf_type == "ORDER_PLACED":
+        subject = f"BookStore3P - Đã nhận đơn hàng {code}"
+        intro = f"Cảm ơn bạn đã đặt hàng. Đơn {code} đã được ghi nhận với trạng thái: {status}."
+        extra = ("Đơn thanh toán khi nhận hàng (COD): bạn trả tiền cho người giao hàng." if data.get("payment_method") == "COD"
+                 else "Vui lòng hoàn tất thanh toán trong thời hạn để giữ đơn.")
+    else:
+        subject = f"BookStore3P - Đơn hàng {code} đã hủy"
+        intro = f"Đơn {code} đã được hủy."
+        extra = "Nếu đơn đã thanh toán, khoản tiền sẽ được hoàn theo chính sách hoàn tiền của cửa hàng."
+    greeting = f"Xin chào {name}," if name else "Xin chào,"
+    total = _vnd(data.get("total"))
+    text = f"{greeting}\n\n{intro}\nTổng tiền: {total}\n{extra}\n\nXem đơn: {url}\n\nBookStore3P"
+    h = html.escape
+    body = (f"<p>{h(greeting)}</p><p>{h(intro)}</p><p>Tổng tiền: <b>{h(total)}</b></p><p>{h(extra)}</p>"
+            f'<p><a href="{h(url, quote=True)}">Xem chi tiết đơn hàng</a></p><p>BookStore3P</p>')
+    return subject, text, body
+
+
 def build_message(*, ntf_type: str, event_key: str, recipient_email: str, recipient_name: str | None, secret_link: str | None,
                   template_data: dict | None, from_addr: str, from_name: str) -> EmailMessage:
     if ntf_type not in SUPPORTED:
         raise ValueError(f"unsupported type {ntf_type}")
-    subject, text, body = _content(ntf_type, recipient_name or "", secret_link or "", template_data or {})
+    if ntf_type in TOKEN_TYPES:
+        subject, text, body = _content(ntf_type, recipient_name or "", secret_link or "", template_data or {})
+    else:
+        subject, text, body = _order_content(ntf_type, recipient_name or "", template_data or {})
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = formataddr((from_name, from_addr))

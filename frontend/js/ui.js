@@ -52,6 +52,10 @@ const ORDER_STATUS_META = {
   SHIPPING: { label: "Đang giao hàng", cls: "bg-cyan-100 text-cyan-800 border-cyan-200" },
   DELIVERED: { label: "Đã giao thành công", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   CANCELLED: { label: "Đã hủy", cls: "bg-rose-100 text-rose-800 border-rose-200" },
+  RETURNING: { label: "Đang hoàn hàng", cls: "bg-orange-100 text-orange-800 border-orange-200" },
+  RETURNED: { label: "Đã hoàn hàng", cls: "bg-orange-100 text-orange-800 border-orange-200" },
+  CREATING: { label: "Đang tạo (nội bộ)", cls: "bg-gray-100 text-gray-700 border-gray-200" },
+  FAILED: { label: "Tạo đơn thất bại", cls: "bg-gray-200 text-gray-700 border-gray-300" },
 };
 
 const PAYMENT_STATUS_META = {
@@ -59,6 +63,9 @@ const PAYMENT_STATUS_META = {
   PENDING: { label: "Đang chờ VNPay", cls: "bg-amber-100 text-amber-800 border-amber-200" },
   COD_PENDING: { label: "Chờ thu hộ COD", cls: "bg-amber-100 text-amber-800 border-amber-200" },
   PAID: { label: "Đã thanh toán", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  VOID: { label: "Không thu tiền", cls: "bg-gray-100 text-gray-600 border-gray-200" },
+  REFUND_PENDING: { label: "Chờ hoàn tiền", cls: "bg-amber-100 text-amber-800 border-amber-200" },
+  REFUNDED: { label: "Đã hoàn tiền", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   FAILED: { label: "Thanh toán lỗi", cls: "bg-rose-100 text-rose-800 border-rose-200" },
   CANCELLED: { label: "Đã hủy", cls: "bg-gray-100 text-gray-600 border-gray-200" },
 };

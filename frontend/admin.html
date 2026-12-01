@@ -49,6 +49,7 @@
       <div class="bg-white rounded-2xl p-2 border border-gray-200 shadow-sm flex flex-wrap gap-2">
         <button type="button" data-admin-tab="books" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold bg-[#C92127] text-white">Sách &amp; Tồn kho</button>
         <button type="button" data-admin-tab="orders" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Đơn hàng</button>
+        <button type="button" data-admin-tab="vouchers" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Mã giảm giá</button>
         <button type="button" data-admin-tab="shipments" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Vận đơn &amp; Giao hàng</button>
         <button type="button" data-admin-tab="payments" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Thanh toán &amp; Đối soát COD</button>
       </div>
@@ -95,6 +96,8 @@
           <input id="admin-order-q" type="text" placeholder="Tìm mã đơn hàng..." class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#C92127]" />
           <select id="admin-order-status" class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm bg-white focus:outline-none focus:border-[#C92127]">
             <option value="">Tất cả trạng thái</option>
+            <option value="to_pack">Hàng đợi cần đóng gói</option>
+            <option value="failed">Đơn tạo thất bại (FAILED)</option>
             <option value="PENDING_PAYMENT">PENDING_PAYMENT</option>
             <option value="CONFIRMED">CONFIRMED</option>
             <option value="PROCESSING">PROCESSING</option>
@@ -120,6 +123,21 @@
           </table>
         </div>
         <div id="admin-orders-pagination" class="flex justify-center gap-2"></div>
+      </section>
+
+      <section id="tab-vouchers" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-gray-500">Mỗi đơn dùng tối đa một mã; không giảm phí vận chuyển. Mã đã có lượt dùng không đổi được loại, giá trị, mức tối đa và đơn tối thiểu. Mã không bị xóa, chỉ tắt.</p>
+          <button id="btn-open-add-voucher" type="button" class="px-4 py-2 rounded-xl bg-[#C92127] text-white text-xs font-bold">+ Tạo mã giảm giá</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead><tr class="border-b border-gray-200 text-xs uppercase text-gray-500 bg-gray-50">
+              <th class="p-3">Mã</th><th class="p-3">Mức giảm</th><th class="p-3">Hiệu lực</th><th class="p-3 text-center">Lượt</th><th class="p-3 text-center">Trạng thái</th><th class="p-3"></th>
+            </tr></thead>
+            <tbody id="admin-vouchers-tbody" class="divide-y divide-gray-100"></tbody>
+          </table>
+        </div>
       </section>
 
       <section id="tab-shipments" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
@@ -392,6 +410,32 @@
       </div>
       <div id="ao-modal-body" class="space-y-4 text-sm"></div>
     </div>
+  </div>
+
+  <div id="voucher-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <form id="voucher-form" class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-3 text-sm">
+      <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+        <h3 id="voucher-modal-title" class="text-base font-extrabold text-gray-900">Tạo mã giảm giá</h3>
+        <button type="button" data-close-modal="voucher-modal" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
+      </div>
+      <input type="hidden" name="voucher_id" />
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-xs font-bold">Mã<input name="code" required minlength="4" maxlength="20" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300 uppercase" /></label>
+        <label class="text-xs font-bold">Tên<input name="name" required minlength="2" maxlength="120" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold col-span-2">Mô tả<input name="description" maxlength="500" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Loại<select name="discount_type" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300 bg-white">
+          <option value="PERCENT">Phần trăm (1–90%)</option><option value="FIXED">Số tiền cố định</option></select></label>
+        <label class="text-xs font-bold">Giá trị<input name="discount_value" type="number" min="1" required class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Giảm tối đa (chỉ %)<input name="max_discount" type="number" min="1" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Đơn tối thiểu (₫)<input name="min_order_amount" type="number" min="0" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Bắt đầu<input name="starts_at" type="datetime-local" required class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Kết thúc<input name="ends_at" type="datetime-local" required class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Tổng lượt (trống = không giới hạn)<input name="usage_limit_total" type="number" min="1" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold">Lượt mỗi khách<input name="usage_limit_per_user" type="number" min="1" class="mt-1 w-full px-3 py-2 rounded-xl border border-gray-300" /></label>
+        <label class="text-xs font-bold flex items-center gap-2 col-span-2"><input name="is_active" type="checkbox" /> Đang bật</label>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-[#C92127] text-white font-bold">Lưu</button>
+    </form>
   </div>
 
   <div id="app-footer"></div>

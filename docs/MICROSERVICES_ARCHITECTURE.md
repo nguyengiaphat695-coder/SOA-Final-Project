@@ -251,6 +251,10 @@ Sơ đồ tuần tự: SEQ-01 … SEQ-07 (mục 13).
 
 Đối tượng khác nhau không chờ nhau; sự kiện sau của **cùng** đối tượng chỉ được gửi khi sự kiện trước đã `DISPATCHED`/`SKIPPED` → FIFO theo đối tượng (BR-OBX-02).
 
+**D-47, triển khai Order chuyển tiếp:** `ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS=true` cho phép loại các hàng của Payment/Shipping đang tắt khỏi truy vấn head trước `DISTINCT ON (aggregate_type, aggregate_id)`. `ORDER_OUTBOX_DESTINATIONS` xác định nhóm đang bật. Chọn head trước khi lọc theo thời điểm đến hạn hoặc lease. Khi opt-in tắt, head được tính trên mọi hàng `PENDING`; nếu head có đích chưa bật thì cả đơn chờ. Khi đủ consumer, dùng FIFO toàn đơn và tắt opt-in, bắt buộc ở P6-10. Auth luôn dùng mọi hàng `PENDING`. Các hàng được hoãn giữ trạng thái, thứ tự, lịch thử và thông tin giám sát.
+
+Với COD đã xác nhận, thư có thể tới khách trong khi bản ghi COD và vận đơn còn chờ. Với hủy, Catalog phải xử lý `RELEASE_RESERVATION` trước thư hủy khi cả hai đích bật. `RESERVATION_CONSUMED` là từ chối kết thúc có cảnh báo, không cộng tồn; tranh chấp bàn giao/hủy còn thuộc P6-06. Bật lại consumer theo hợp đồng thật, giữ `CREATE` trước `CANCEL` trong backlog chưa gửi, kiểm khóa nghiệp vụ, dấu hủy và trạng thái đích để sự kiện cũ/lặp không làm lùi trạng thái. Chỉ bật một đích khi toàn bộ tuyến mà Order phát cho đích đó đã sẵn sàng. Khi đổi cấu hình, dừng worker dùng danh sách cũ, để lần gửi đang chạy kết thúc hoặc lease hết, rồi khởi động các worker với cùng danh sách mới. Với các chuỗi giao thành công, trả hàng và hoàn tiền, consumer kiểm điều kiện nghiệp vụ và yêu cầu thử lại khi chưa sẵn sàng, kể cả khi sender giữ FIFO.
+
 **Nhận:** idempotent theo khóa tự nhiên, không cần bảng inbox (ERD E-16):
 
 | Bên nhận | Khóa chống trùng | Gửi lại |
