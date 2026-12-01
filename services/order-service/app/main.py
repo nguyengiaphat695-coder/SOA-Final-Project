@@ -5,12 +5,14 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
+from bookstore_shared.request_context import AccessLogMiddleware, RequestIdMiddleware, configure_logging
 from app.database import Base, engine, get_db
 from app.exceptions import register_exception_handlers
 from app.routers import admin_orders, cart, internal, orders
 from app.schemas import HealthView
 
 settings = get_settings()
+configure_logging("order-service")
 
 
 @asynccontextmanager
@@ -29,6 +31,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(AccessLogMiddleware)
+app.add_middleware(RequestIdMiddleware)
 register_exception_handlers(app)
 app.include_router(cart.router)
 app.include_router(admin_orders.router)

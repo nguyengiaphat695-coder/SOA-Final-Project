@@ -3,12 +3,14 @@ import httpx
 from fastapi import status
 from app.config import get_settings
 from app.exceptions import AppException
+from bookstore_shared.request_context import get_request_id, new_request_id
 
 
 async def notify_order_payment_result(order_id: uuid.UUID, payment_status: str) -> None:
     settings = get_settings()
     url = f"{settings.order_service_url}/internal/orders/{order_id}/payment-result"
-    headers = {"X-Internal-Token": settings.internal_service_token}
+    headers = {"X-Internal-Token": settings.internal_service_token, "X-Service-Name": "payment-service",
+               "X-Request-ID": get_request_id() or new_request_id()}
     timeout = httpx.Timeout(8.0, connect=3.0)
 
     try:

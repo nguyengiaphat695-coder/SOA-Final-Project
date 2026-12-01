@@ -39,6 +39,8 @@ services:
   auth-service:
     build:
       context: ./services/auth-service
+      additional_contexts:
+        shared: ./shared
       dockerfile: Dockerfile
     container_name: bookstore-auth-service
     restart: unless-stopped
@@ -66,6 +68,8 @@ services:
   catalog-service:
     build:
       context: ./services/catalog-service
+      additional_contexts:
+        shared: ./shared
       dockerfile: Dockerfile
     container_name: bookstore-catalog-service
     restart: unless-stopped
@@ -90,6 +94,8 @@ services:
   order-service:
     build:
       context: ./services/order-service
+      additional_contexts:
+        shared: ./shared
       dockerfile: Dockerfile
     container_name: bookstore-order-service
     restart: unless-stopped
@@ -117,6 +123,8 @@ services:
   shipping-service:
     build:
       context: ./services/shipping-service
+      additional_contexts:
+        shared: ./shared
       dockerfile: Dockerfile
     container_name: bookstore-shipping-service
     restart: unless-stopped
@@ -142,6 +150,8 @@ services:
   payment-service:
     build:
       context: ./services/payment-service
+      additional_contexts:
+        shared: ./shared
       dockerfile: Dockerfile
     container_name: bookstore-payment-service
     restart: unless-stopped

@@ -8,12 +8,12 @@ from app.database import get_db
 from app.exceptions import AppException
 from app.models import Order
 from app.schemas import InternalDeliveryResultBody, InternalPaymentResultBody, MessageView
-from app.security import verify_internal_token
+from app.security import internal_caller, verify_internal_token
 
 router = APIRouter(prefix="/internal/orders", tags=["Internal Orders"], dependencies=[Depends(verify_internal_token)])
 
 
-@router.post("/{order_id}/payment-result", response_model=MessageView)
+@router.post("/{order_id}/payment-result", response_model=MessageView, dependencies=[Depends(internal_caller("payment-service"))])
 async def sync_payment_result(
     order_id: uuid.UUID,
     payload: InternalPaymentResultBody,
@@ -100,7 +100,7 @@ async def sync_payment_result(
     return MessageView(message="Đã hủy đơn hàng và hoàn tồn kho do thanh toán thất bại")
 
 
-@router.post("/{order_id}/delivery-result", response_model=MessageView)
+@router.post("/{order_id}/delivery-result", response_model=MessageView, dependencies=[Depends(internal_caller("shipping-service"))])
 async def sync_delivery_result(
     order_id: uuid.UUID,
     payload: InternalDeliveryResultBody,

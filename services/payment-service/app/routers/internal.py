@@ -9,13 +9,13 @@ from app.database import get_db
 from app.exceptions import AppException
 from app.models import Payment, PaymentLog
 from app.schemas import InternalPaymentCreateBody, InternalPaymentCreateView, MessageView
-from app.security import verify_internal_token
+from app.security import internal_caller, verify_internal_token
 from app.vnpay_adapter import build_vnpay_payment_url
 
 router = APIRouter(prefix="/internal/payments", tags=["Internal Payments"], dependencies=[Depends(verify_internal_token)])
 
 
-@router.post("", response_model=InternalPaymentCreateView, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=InternalPaymentCreateView, status_code=status.HTTP_201_CREATED, dependencies=[Depends(internal_caller("order-service"))])
 async def create_payment(payload: InternalPaymentCreateBody, db: AsyncSession = Depends(get_db)) -> InternalPaymentCreateView:
     existing_res = await db.execute(select(Payment).where(Payment.idempotency_key == payload.idempotency_key))
     existing = existing_res.scalar_one_or_none()
@@ -89,7 +89,7 @@ async def create_payment(payload: InternalPaymentCreateBody, db: AsyncSession = 
     )
 
 
-@router.post("/order/{order_id}/cod-paid", response_model=MessageView)
+@router.post("/order/{order_id}/cod-paid", response_model=MessageView, dependencies=[Depends(internal_caller("order-service"))])
 async def mark_cod_paid(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> MessageView:
     res = await db.execute(
         select(Payment)
@@ -120,7 +120,7 @@ async def mark_cod_paid(order_id: uuid.UUID, db: AsyncSession = Depends(get_db))
     return MessageView(message="Đã chốt thanh toán COD thành công")
 
 
-@router.post("/order/{order_id}/cancel", response_model=MessageView)
+@router.post("/order/{order_id}/cancel", response_model=MessageView, dependencies=[Depends(internal_caller("order-service"))])
 async def cancel_payment_by_order(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> MessageView:
     res = await db.execute(
         select(Payment)

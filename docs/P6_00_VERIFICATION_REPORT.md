@@ -18,7 +18,7 @@
 | Số liệu thiết kế 123 CHECK / 27 FK | **Đúng**, khớp từng tên giữa tài liệu, DDL và catalog |
 | Hồi quy baseline | **14/14** (trước và sau khi mở rộng schema) |
 | **AC-MIG-01** | **CHƯA ĐẠT** (mục 7.4) |
-| **Final verdict P6-00** | **PARTIAL** — mọi việc thuộc P6-00 đã có bằng chứng, trừ AC-MIG-01 phụ thuộc quyết định trên dữ liệu (mục 10) |
+| **Final verdict P6-00** | Đề xuất khi bàn giao: PARTIAL. **Kết luận cuối của Architect (01/12/2026): CONDITIONAL PASS** (mục 13); AC-MIG-01 NOT PASSED |
 
 ## 2. Môi trường và hiện trạng
 

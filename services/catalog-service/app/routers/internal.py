@@ -13,12 +13,12 @@ from app.schemas import (
     MessageView,
     ReservedBookItem,
 )
-from app.security import verify_internal_token
+from app.security import internal_caller, verify_internal_token
 
 router = APIRouter(prefix="/internal", tags=["Internal Catalog & Inventory"], dependencies=[Depends(verify_internal_token)])
 
 
-@router.post("/books/batch", response_model=list[BookSnapshotView])
+@router.post("/books/batch", response_model=list[BookSnapshotView], dependencies=[Depends(internal_caller("order-service"))])
 async def get_books_batch(payload: BookBatchBody, db: AsyncSession = Depends(get_db)) -> list[BookSnapshotView]:
     res = await db.execute(select(Book).where(Book.id.in_(payload.book_ids)))
     books = list(res.scalars().all())
@@ -39,7 +39,7 @@ async def get_books_batch(payload: BookBatchBody, db: AsyncSession = Depends(get
     ]
 
 
-@router.post("/inventory/reserve", response_model=InventoryReserveView)
+@router.post("/inventory/reserve", response_model=InventoryReserveView, dependencies=[Depends(internal_caller("order-service"))])
 async def reserve_inventory(payload: InventoryOrderBody, db: AsyncSession = Depends(get_db)) -> InventoryReserveView:
     grouped: dict[uuid.UUID, int] = {}
     for item in payload.items:
@@ -125,7 +125,7 @@ async def reserve_inventory(payload: InventoryOrderBody, db: AsyncSession = Depe
     )
 
 
-@router.post("/inventory/release", response_model=MessageView)
+@router.post("/inventory/release", response_model=MessageView, dependencies=[Depends(internal_caller("order-service"))])
 async def release_inventory(payload: InventoryOrderBody, db: AsyncSession = Depends(get_db)) -> MessageView:
     grouped: dict[uuid.UUID, int] = {}
     for item in payload.items:

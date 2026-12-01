@@ -4,6 +4,7 @@ import httpx
 from fastapi import status
 from app.config import get_settings
 from app.exceptions import AppException
+from bookstore_shared.request_context import get_request_id, new_request_id
 
 HTTP_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 
@@ -32,6 +33,8 @@ async def request_service(
 ) -> httpx.Response:
     settings = get_settings()
     req_headers = dict(headers or {})
+    req_headers["X-Request-ID"] = get_request_id() or new_request_id()
+    req_headers["X-Service-Name"] = "order-service"
     if include_internal_token:
         req_headers["X-Internal-Token"] = settings.internal_service_token
 

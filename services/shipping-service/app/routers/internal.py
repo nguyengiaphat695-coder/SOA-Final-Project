@@ -10,12 +10,12 @@ from app.exceptions import AppException
 from app.models import Shipment, TrackingEvent
 from app.pricing import calculate_shipping_quote
 from app.schemas import InternalShipmentCreateBody, MessageView, ShipmentView
-from app.security import verify_internal_token
+from app.security import internal_caller, verify_internal_token
 
 router = APIRouter(prefix="/internal/shipments", tags=["Internal Shipments"], dependencies=[Depends(verify_internal_token)])
 
 
-@router.post("", response_model=ShipmentView, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ShipmentView, status_code=status.HTTP_201_CREATED, dependencies=[Depends(internal_caller("order-service"))])
 async def create_shipment(payload: InternalShipmentCreateBody, db: AsyncSession = Depends(get_db)) -> Shipment:
     existing_res = await db.execute(
         select(Shipment)
@@ -73,7 +73,7 @@ async def create_shipment(payload: InternalShipmentCreateBody, db: AsyncSession 
     return res.scalar_one()
 
 
-@router.post("/order/{order_id}/cancel", response_model=MessageView)
+@router.post("/order/{order_id}/cancel", response_model=MessageView, dependencies=[Depends(internal_caller("order-service"))])
 async def cancel_shipment_by_order(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> MessageView:
     res = await db.execute(select(Shipment).where(Shipment.order_id == order_id).with_for_update())
     shipment = res.scalar_one_or_none()
