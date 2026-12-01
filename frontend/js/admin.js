@@ -1,4 +1,4 @@
-import { apiFetch, isAdmin, requireAuth } from "./api.js";
+import { apiFetch, isAdmin, requireAuth, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -424,6 +424,7 @@ async function loadAdminPayments() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   if (!requireAuth(true)) return;
   if (!isAdmin()) {

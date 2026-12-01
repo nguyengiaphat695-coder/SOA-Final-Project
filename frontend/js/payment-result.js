@@ -1,4 +1,4 @@
-import { apiFetch } from "./api.js";
+import { apiFetch, sessionReady } from "./api.js";
 import { formatVnd, initLayout, refreshCartBadge } from "./ui.js";
 
 function renderResult(success, data) {
@@ -28,6 +28,7 @@ function renderResult(success, data) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   const qs = window.location.search;
   const params = new URLSearchParams(qs);

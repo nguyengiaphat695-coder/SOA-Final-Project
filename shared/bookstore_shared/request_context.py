@@ -122,3 +122,7 @@ def configure_logging(service: str, level: int = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level)
+    # httpx logs every outgoing request line (full URL incl. query) at INFO; outgoing calls are already logged by the
+    # receiver's access log, and a URL must never be able to carry a secret into our logs.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)

@@ -91,7 +91,7 @@ def customer_factory(http_client: httpx.Client) -> Callable[[], tuple[dict, dict
     def _create_customer() -> tuple[dict, dict[str, str]]:
         suffix = uuid.uuid4().hex[:10]
         email = f"e2e_{suffix}@test.bookstore3p.vn"
-        password = secrets.token_urlsafe(18)
+        password = secrets.token_urlsafe(18) + "a1"     # BR-AUTH-01: letters and digits (P6-02)
         reg = http_client.post(
             "/api/v1/auth/register",
             json={

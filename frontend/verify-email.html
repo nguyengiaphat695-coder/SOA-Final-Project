@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Xác minh email — BookStore3P</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col bg-[#F0F0F0] text-gray-800">
+  <div id="app-header"></div>
+  <main class="flex-1 max-w-md w-full mx-auto px-4 py-10">
+    <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-7 space-y-4">
+      <h1 class="text-lg font-extrabold text-gray-900">Xác minh email</h1>
+      <p class="text-sm text-gray-600">Bấm nút bên dưới để xác nhận địa chỉ email của tài khoản BookStore3P.</p>
+      <div id="verify-status" class="hidden"></div>
+      <button id="btn-verify" type="button" class="w-full py-3 rounded-xl bg-[#C92127] hover:bg-[#A61B20] text-white font-bold text-sm transition shadow-sm">Xác minh email</button>
+      <a id="verify-next" href="/login.html" class="hidden block text-center text-sm font-semibold text-[#C92127] hover:underline">Tiếp tục</a>
+    </div>
+  </main>
+  <div id="app-footer"></div>
+  <script type="module" src="/js/verify-email.js"></script>
+</body>
+</html>

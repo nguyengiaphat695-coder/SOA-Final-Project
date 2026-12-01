@@ -13,7 +13,7 @@ def test_gateway_blocks_internal_endpoints(http_client: httpx.Client) -> None:
 def test_register_duplicate_login_wrong_password_and_rbac(http_client: httpx.Client, admin_headers: dict[str, str]) -> None:
     suffix = uuid.uuid4().hex[:8]
     email = f"rbac_{suffix}@test.bookstore3p.vn"
-    password = secrets.token_urlsafe(18)
+    password = secrets.token_urlsafe(18) + "a1"     # BR-AUTH-01: letters and digits (P6-02)
 
     reg = http_client.post(
         "/api/v1/auth/register",
@@ -25,7 +25,9 @@ def test_register_duplicate_login_wrong_password_and_rbac(http_client: httpx.Cli
         },
     )
     assert reg.status_code == 201
-    assert reg.json()["role"] == "customer"
+    # P6-02 (API_SPECIFICATION 2.1): 201 {user_id, email, email_verified:false}; the baseline expected a full user
+    # with "role". The role is still checked below through login.
+    assert reg.json()["email_verified"] is False
 
     dup = http_client.post(
         "/api/v1/auth/register",
@@ -84,7 +86,7 @@ def test_profile_and_address_crud(http_client: httpx.Client, customer_factory) -
             "recipient_name": "Tran Minh",
             "recipient_phone": "0988776655",
             "province": "Hà Nội",
-            "district": "Quận Cầu Giấy",
+            "district": "Quận Cầu Giấy",      # P6-02: ignored (two-level address, BR-AUTH-12)
             "ward": "Phường Dịch Vọng",
             "street_address": "100 Xuân Thủy",
             "is_default": True,
@@ -93,10 +95,11 @@ def test_profile_and_address_crud(http_client: httpx.Client, customer_factory) -
     assert created.status_code == 201
     addr_id = created.json()["id"]
     assert created.json()["is_default"] is True
+    assert created.json()["province"] == "Thành phố Hà Nội"     # canonical name of the 34 units (BR-AUTH-12)
 
     listed = http_client.get("/api/v1/users/me/addresses", headers=headers)
     assert listed.status_code == 200
     assert any(a["id"] == addr_id for a in listed.json())
 
     deleted = http_client.delete(f"/api/v1/users/me/addresses/{addr_id}", headers=headers)
-    assert deleted.status_code == 200
+    assert deleted.status_code == 204                 # P6-02: API_SPECIFICATION 2.1 DELETE address -> 204 (baseline: 200)

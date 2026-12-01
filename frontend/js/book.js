@@ -1,4 +1,4 @@
-import { apiFetch, getToken } from "./api.js";
+import { apiFetch, getToken, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -195,6 +195,7 @@ function renderBookDetail(book) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   const bookId = new URLSearchParams(window.location.search).get("id");
   const loadingEl = document.getElementById("book-loading");

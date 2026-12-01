@@ -24,7 +24,7 @@ services:
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
       NOTIFICATION_DB_NAME: ${NOTIFICATION_DB_NAME:-notification_db}
       NOTIFICATION_DB_USER: ${NOTIFICATION_DB_USER:-notification_user}
-      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
@@ -50,7 +50,9 @@ services:
       DATABASE_URL: postgresql+asyncpg://${AUTH_DB_USER:-auth_user}:${AUTH_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${AUTH_DB_NAME:-auth_db}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
-      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
+      MIGRATION_EXPECTED_DB: ${AUTH_DB_NAME:-auth_db}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      NOTIFICATION_SERVICE_URL: http://notification-service:8006
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
       SEED_CUSTOMER_PASSWORD: ${SEED_CUSTOMER_PASSWORD:?Missing in .env, run infra/scripts/generate-env}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
@@ -180,6 +182,54 @@ services:
     networks:
       - bookstore_net
 
+  notification-service:
+    build:
+      context: ./services/notification-service
+      additional_contexts:
+        shared: ./shared
+      dockerfile: Dockerfile
+    container_name: bookstore-notification-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: notification-service
+      SERVICE_PORT: 8006
+      DATABASE_URL: postgresql+asyncpg://${NOTIFICATION_DB_USER:-notification_user}:${NOTIFICATION_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${NOTIFICATION_DB_NAME:-notification_db}
+      MIGRATION_EXPECTED_DB: ${NOTIFICATION_DB_NAME:-notification_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Missing in .env, run infra/scripts/generate-env}
+      # SMTP (BR-NTF-11): only this service receives SMTP credentials. Empty SMTP_HOST -> mails SKIPPED (BR-NTF-08).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-BookStore3P}
+      NOTIFY_RETRY_SCHEDULE_S: ${NOTIFY_RETRY_SCHEDULE_S:-60,300,900,1800,3600}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bookstore_net
+
+  # Automated tests only (BR-NTF-12): docker compose --profile test up -d mailpit, then SMTP_HOST=mailpit SMTP_PORT=1025
+  # SMTP_STARTTLS=false. Demo and acceptance use the real Gmail account. Web UI bound to localhost only.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: bookstore-mailpit
+    profiles: ["test"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    networks:
+      - bookstore_net
+
   api-gateway:
     build:
       context: .
@@ -245,6 +295,8 @@ services:
       shipping-service:
         condition: service_healthy
       payment-service:
+        condition: service_healthy
+      notification-service:
         condition: service_healthy
       api-gateway:
         condition: service_healthy

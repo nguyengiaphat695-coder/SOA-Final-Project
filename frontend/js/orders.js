@@ -1,4 +1,4 @@
-import { apiFetch, getToken } from "./api.js";
+import { apiFetch, getToken, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -299,6 +299,7 @@ async function loadMyOrders() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   const params = new URLSearchParams(window.location.search);
 

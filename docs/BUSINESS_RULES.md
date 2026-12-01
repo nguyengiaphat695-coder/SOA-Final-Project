@@ -176,7 +176,7 @@ Tác nhân Use Case là **vai trò**; ma trận quyền (mục 4) xét theo **tr
 | O-01 | Hết hạn đơn mà còn lần thử `UNCERTAIN` | **Duyệt:** hủy, trả kho và voucher; tiếp tục đối soát; tiền thu sau khi hủy → hoàn đúng một lần; không khôi phục đơn, không giữ kho lại | BR-RCN-06, BR-PAY-13, 6.11 | — |
 | O-02 | Vô hiệu phiên khi đặt lại mật khẩu | **Duyệt** | BR-AUTH-06/07 | — |
 | O-03 | Giá giảm có xác nhận lại | **Duyệt:** cả tăng và giảm | BR-PRC-02 | — |
-| O-04 | Tài khoản Gmail | **Duyệt:** chủ dự án chuẩn bị ở giai đoạn tích hợp | BR-NTF-11 | Phase 06 |
+| O-04 | Tài khoản Gmail | **Duyệt:** chủ dự án chuẩn bị ở giai đoạn tích hợp. **Cập nhật 01/12/2026 (Architect, đóng P6-02):** chấp thuận ngoại lệ dùng Gmail cá nhân do chủ dự án chọn, chỉ cho demo có kiểm soát; địa chỉ và App Password chỉ trong `.env` (`GMAIL_SMTP_SETUP.md`) | BR-NTF-11 | Phase 06 |
 | O-05 | Công nghệ seminar | **UNKNOWN** cho đến khi có thông tin chính thức | — | — |
 | O-06 | Chữ ký `querydr` | **Kiểm chứng ở giai đoạn thiết kế tích hợp; chưa có credentials sandbox thì ghi NOT VERIFIED, không dùng kết quả giả làm bằng chứng.** Đã đối chiếu tài liệu: trang phiên bản/thuật toán của VNPay chỉ định HMAC-SHA512 cho phiên bản 2.1.0; trang QueryDR chỉ ghi `hashWithSecureType` và chuỗi dữ liệu nối bằng `\|` | BR-RCN-09 | Kiểm bằng một lần gọi sandbox trước khi thiết kế API chi tiết (Phase 05) và triển khai |
 | O-07 | Voucher khi hoàn sau bàn giao | **Duyệt:** không trả lượt | BR-VOU-11/12 | — |
@@ -627,7 +627,7 @@ Quy tắc chung: quyền được kiểm ở **backend từng service**; `user_i
 | BR-NTF-08 | Thiếu cấu hình SMTP → thư `SKIPPED`, nghiệp vụ không ảnh hưởng |
 | BR-NTF-09 | Giao cho SMTP **ít nhất một lần**; có thể trùng một thư nếu service chết sau khi Gmail nhận nhưng trước khi ghi `SENT`. `Message-ID` cố định theo `event_key`. **Không cam kết gửi đúng một lần** |
 | BR-NTF-10 | Nội dung: mã đơn, tên người nhận, tổng tiền, trạng thái, liên kết trang đơn. Không có mật khẩu, địa chỉ đầy đủ, SĐT. Log không chứa token hay liên kết đặt lại |
-| BR-NTF-11 | Gửi từ tài khoản Gmail riêng của BookStore3P (A-08) qua SMTP với App Password. Thông tin đăng nhập SMTP chỉ có trong `.env` và chỉ truyền vào Notification. Khách không cung cấp thông tin Gmail nào |
+| BR-NTF-11 | Gửi từ tài khoản Gmail riêng của BookStore3P (A-08) qua SMTP với App Password (ngoại lệ đã duyệt 01/12/2026: Gmail cá nhân của chủ dự án cho demo có kiểm soát, O-04). Thông tin đăng nhập SMTP chỉ có trong `.env` và chỉ truyền vào Notification. Khách không cung cấp thông tin Gmail nào |
 | BR-NTF-12 | Test tự động dùng Mailpit; nghiệm thu và demo dùng Gmail thật, gửi tới hộp thư do nhóm kiểm soát |
 | BR-NTF-13 | Thư lỗi **không bao giờ** làm rollback nghiệp vụ đã thành công |
 | BR-NTF-14 | Admin xem thư `FAILED` và yêu cầu gửi lại (SHOULD) |

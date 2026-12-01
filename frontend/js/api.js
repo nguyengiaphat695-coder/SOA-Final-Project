@@ -1,28 +1,99 @@
-const TOKEN_KEY = "bookstore3p_token";
-const USER_KEY = "bookstore3p_user";
+// Session handling (AD-11):
+//  - the access token (15 min) lives ONLY in this module's memory: never in localStorage/sessionStorage;
+//  - the refresh token lives ONLY in an HttpOnly, Secure, SameSite=Strict cookie scoped to /api/v1/auth (JS never sees it);
+//  - every page load restores the session with POST /api/v1/auth/refresh (await `sessionReady` before using the session);
+//  - refreshes are single-flight inside a tab and serialised across tabs (Web Locks), so two tabs never present the same
+//    refresh token at once (the server rotates it and would refuse the second one).
+// The only thing kept in localStorage is a non-secret hint "a session probably exists" to avoid a useless refresh call
+// for anonymous visitors.
+const HINT_KEY = "bookstore3p_session_hint";
+const LOCK_NAME = "bookstore3p-refresh";
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+let accessToken = null;
+let claims = null;
+let profile = null; // optional fresher profile (after the customer edits their name), memory only
+
+try {
+  // remove values written by older versions of this file
+  localStorage.removeItem("bookstore3p_token");
+  localStorage.removeItem("bookstore3p_user");
+} catch {
+  /* storage unavailable */
 }
 
-export function getUser() {
-  const raw = localStorage.getItem(USER_KEY);
-  if (!raw) return null;
+const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("bookstore3p-auth") : null;
+if (channel) {
+  channel.onmessage = (e) => {
+    if (e.data === "logout") {
+      forget();
+    }
+  };
+}
+
+function decodeClaims(token) {
   try {
-    return JSON.parse(raw);
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(
+      Array.from(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), "=")), (c) =>
+        `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`
+      ).join("")
+    );
+    return JSON.parse(json);
   } catch {
     return null;
   }
 }
 
-export function setSession(token, user) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+function setHint(on) {
+  try {
+    if (on) localStorage.setItem(HINT_KEY, "1");
+    else localStorage.removeItem(HINT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function hasHint() {
+  try {
+    return localStorage.getItem(HINT_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function forget() {
+  accessToken = null;
+  claims = null;
+  profile = null;
+}
+
+export function getToken() {
+  return accessToken;
+}
+
+export function getUser() {
+  if (!claims) return null;
+  const base = {
+    id: claims.sub,
+    full_name: claims.name,
+    email: claims.email,
+    role: claims.role,
+    email_verified: Boolean(claims.email_verified),
+  };
+  return profile ? { ...base, ...profile } : base;
+}
+
+export function setSession(token, user = null) {
+  accessToken = token;
+  claims = decodeClaims(token);
+  if (user) profile = { full_name: user.full_name, phone: user.phone, email_verified: user.email_verified };
+  setHint(true);
 }
 
 export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  forget();
+  setHint(false);
+  if (channel) channel.postMessage("logout");
 }
 
 export function isAdmin() {
@@ -31,13 +102,64 @@ export function isAdmin() {
 }
 
 export function requireAuth(redirectBack = true) {
-  const token = getToken();
-  if (!token) {
+  if (!accessToken) {
     const next = redirectBack ? `?next=${encodeURIComponent(window.location.pathname + window.location.search)}` : "";
     window.location.href = `/login.html${next}`;
     return false;
   }
   return true;
+}
+
+async function callRefresh() {
+  const r = await fetch("/api/v1/auth/refresh", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  });
+  if (!r.ok) return false;
+  const data = await r.json();
+  setSession(data.access_token);
+  return true;
+}
+
+async function refreshAcrossTabs() {
+  const attempt = async () => {
+    if (await callRefresh()) return true;
+    // Without Web Locks another tab may have rotated the cookie a moment ago: one late retry uses the new cookie.
+    await new Promise((res) => setTimeout(res, 400));
+    return callRefresh();
+  };
+  if (navigator.locks && typeof navigator.locks.request === "function") {
+    return navigator.locks.request(LOCK_NAME, () => callRefresh());
+  }
+  return attempt();
+}
+
+let refreshInFlight = null;
+
+export function refreshSession() {
+  if (!refreshInFlight) {
+    refreshInFlight = refreshAcrossTabs()
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok) {
+          forget();
+          setHint(false);
+        }
+        return ok;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+// Await this before reading getToken()/getUser() on page start.
+export const sessionReady = hasHint() ? refreshSession() : Promise.resolve(false);
+
+function expiresSoon() {
+  return Boolean(claims && claims.exp && claims.exp * 1000 - Date.now() < 30000);
 }
 
 export function generateIdempotencyKey() {
@@ -67,17 +189,25 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch(path, options = {}) {
+const NO_REFRESH = ["/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register", "/api/v1/auth/password/reset",
+  "/api/v1/auth/password/forgot"];
+
+export async function apiFetch(path, options = {}, retried = false) {
+  const skip = NO_REFRESH.some((p) => path.startsWith(p)) || path === "/api/v1/auth/verify-email";
+  if (!skip && accessToken && expiresSoon()) {
+    await refreshSession();
+  }
   const headers = new Headers(options.headers || {});
-  const token = getToken();
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (accessToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
   }
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
+  const sentToken = accessToken;
   const response = await fetch(path, {
+    credentials: "same-origin",
     ...options,
     headers,
   });
@@ -93,8 +223,10 @@ export async function apiFetch(path, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401 && !path.includes("/api/v1/auth/login")) {
-      clearSession();
+    if (response.status === 401 && !skip && sentToken && !retried) {
+      if (await refreshSession()) {
+        return apiFetch(path, options, true);
+      }
     }
     const errObj = data && data.error ? data.error : null;
     const msg =

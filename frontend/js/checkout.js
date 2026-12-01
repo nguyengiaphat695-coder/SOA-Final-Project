@@ -1,4 +1,4 @@
-import { apiFetch, generateIdempotencyKey, getUser, requireAuth } from "./api.js";
+import { apiFetch, generateIdempotencyKey, getUser, requireAuth, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -38,7 +38,9 @@ function getSelectedShippingAddress() {
     recipient_name: addr.recipient_name,
     recipient_phone: addr.recipient_phone,
     province: addr.province,
-    district: addr.district,
+    // Transitional (until P6-04): the baseline Order API still requires a district; two-level addresses send the
+    // legacy district when one exists, otherwise a neutral placeholder.
+    district: addr.legacy_district || addr.district || "Không áp dụng",
     ward: addr.ward,
     street_address: addr.street_address,
   };
@@ -83,7 +85,7 @@ function renderSavedAddresses() {
             </div>
             <div class="text-gray-600 font-semibold">${escapeHtml(addr.recipient_phone)}</div>
             <div class="text-gray-600 leading-relaxed">
-              ${escapeHtml(addr.street_address)}, ${escapeHtml(addr.ward)}, ${escapeHtml(addr.district)}, ${escapeHtml(addr.province)}
+              ${escapeHtml(addr.street_address)}, ${escapeHtml(addr.ward)}, ${escapeHtml(addr.province)}
             </div>
           </div>
         </label>
@@ -221,6 +223,7 @@ async function handlePlaceOrder() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   if (!requireAuth(true)) return;
 

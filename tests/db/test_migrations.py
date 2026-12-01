@@ -13,6 +13,7 @@ from .conftest import ROOT, db_url, psycopg
 SERVICES = {"auth-service": "auth_db", "catalog-service": "catalog_db", "order-service": "order_db",
             "payment-service": "payment_db", "shipping-service": "shipping_db", "notification-service": "notification_db"}
 HEADS = {s: ("0001_initial" if s == "notification-service" else "0002_expand") for s in SERVICES}
+HEADS["auth-service"] = "0003_contract"      # P6-02: Backfill + Contract for auth_db (N-09)
 
 
 def test_notification_initial_revision_is_the_target_schema():

@@ -1,5 +1,6 @@
-import { apiFetch, getToken, requireAuth, setSession } from "./api.js";
+import { apiFetch, getToken, requireAuth, setSession, sessionReady } from "./api.js";
 import { escapeHtml, initLayout, showToast } from "./ui.js";
+import { PROVINCES } from "./provinces.js";
 
 let addresses = [];
 
@@ -12,6 +13,13 @@ function renderProfile(user) {
   document.getElementById("account-sidebar-name").textContent = user.full_name || "Người dùng";
   document.getElementById("account-sidebar-role").textContent = user.role === "admin" ? "Quản trị viên" : "Khách hàng";
   document.getElementById("account-avatar").textContent = (user.full_name || "U").trim().charAt(0).toUpperCase();
+  document.getElementById("verify-banner").classList.toggle("hidden", Boolean(user.email_verified));
+}
+
+function addressLine(addr) {
+  // Two-level address (BR-AUTH-12); a legacy district is shown only as old data.
+  const parts = [addr.street_address, addr.ward, addr.province].map(escapeHtml).join(", ");
+  return addr.legacy_district ? `${parts} <span class="text-gray-400">(quận/huyện cũ: ${escapeHtml(addr.legacy_district)})</span>` : parts;
 }
 
 function renderAddresses() {
@@ -33,7 +41,7 @@ function renderAddresses() {
             ${addr.is_default ? `<span class="px-2 py-0.5 rounded-full bg-[#C92127] text-white text-[11px] font-bold">Mặc định</span>` : ""}
           </div>
           <div class="text-xs text-gray-600">
-            ${escapeHtml(addr.street_address)}, ${escapeHtml(addr.ward)}, ${escapeHtml(addr.district)}, ${escapeHtml(addr.province)}
+            ${addressLine(addr)}
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -55,18 +63,7 @@ function renderAddresses() {
       const addr = addresses.find((a) => a.id === btn.dataset.defaultId);
       if (!addr) return;
       try {
-        await apiFetch(`/api/v1/users/me/addresses/${encodeURIComponent(addr.id)}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            recipient_name: addr.recipient_name,
-            recipient_phone: addr.recipient_phone,
-            province: addr.province,
-            district: addr.district,
-            ward: addr.ward,
-            street_address: addr.street_address,
-            is_default: true,
-          }),
-        });
+        await apiFetch(`/api/v1/users/me/addresses/${encodeURIComponent(addr.id)}/default`, { method: "POST" });
         showToast("Đã đặt làm địa chỉ mặc định");
         loadAddresses();
       } catch (err) {
@@ -102,8 +99,17 @@ function openAddressModal(addr = null) {
   document.getElementById("modal-addr-id").value = addr ? addr.id : "";
   document.getElementById("modal-addr-name").value = addr ? addr.recipient_name : document.getElementById("prof-name").value;
   document.getElementById("modal-addr-phone").value = addr ? addr.recipient_phone : document.getElementById("prof-phone").value;
-  document.getElementById("modal-addr-province").value = addr ? addr.province : "";
-  document.getElementById("modal-addr-district").value = addr ? addr.district : "";
+  const select = document.getElementById("modal-addr-province");
+  const known = addr && PROVINCES.includes(addr.province);
+  select.innerHTML = `<option value="">-- Chọn tỉnh/thành --</option>` +
+    PROVINCES.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+  select.value = known ? addr.province : "";
+  const legacy = document.getElementById("modal-addr-legacy");
+  const oldParts = [];
+  if (addr && !known) oldParts.push(`tỉnh/thành cũ: ${addr.province}`);
+  if (addr && addr.legacy_district) oldParts.push(`quận/huyện cũ: ${addr.legacy_district}`);
+  legacy.textContent = oldParts.length ? `Dữ liệu cũ (${oldParts.join("; ")}). Hãy chọn lại theo danh sách 34 tỉnh/thành hiện hành.` : "";
+  legacy.classList.toggle("hidden", oldParts.length === 0);
   document.getElementById("modal-addr-ward").value = addr ? addr.ward : "";
   document.getElementById("modal-addr-street").value = addr ? addr.street_address : "";
   document.getElementById("modal-addr-default").checked = addr ? Boolean(addr.is_default) : addresses.length === 0;
@@ -134,10 +140,29 @@ async function loadAddresses() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   if (!requireAuth(true)) return;
 
   await Promise.all([loadProfile(), loadAddresses()]);
+
+  document.getElementById("btn-resend-verify").addEventListener("click", async () => {
+    const btn = document.getElementById("btn-resend-verify");
+    btn.disabled = true;
+    try {
+      await apiFetch("/api/v1/auth/verify-email/resend", { method: "POST" });
+      showToast("Đã gửi lại thư xác minh. Thư cũ (nếu chưa gửi) sẽ bị hủy; chỉ dùng liên kết trong thư mới nhất.");
+    } catch (err) {
+      if (err.code === "ALREADY_VERIFIED") {
+        document.getElementById("verify-banner").classList.add("hidden");
+      }
+      showToast(err.message || "Không thể gửi lại thư xác minh", "error");
+    } finally {
+      setTimeout(() => {
+        btn.disabled = false;
+      }, 60000);
+    }
+  });
 
   document.getElementById("profile-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -168,8 +193,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const payload = {
       recipient_name: document.getElementById("modal-addr-name").value.trim(),
       recipient_phone: document.getElementById("modal-addr-phone").value.trim(),
-      province: document.getElementById("modal-addr-province").value.trim(),
-      district: document.getElementById("modal-addr-district").value.trim(),
+      province: document.getElementById("modal-addr-province").value,
       ward: document.getElementById("modal-addr-ward").value.trim(),
       street_address: document.getElementById("modal-addr-street").value.trim(),
       is_default: document.getElementById("modal-addr-default").checked,

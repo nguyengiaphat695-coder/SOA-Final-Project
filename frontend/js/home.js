@@ -1,4 +1,4 @@
-import { apiFetch, getToken } from "./api.js";
+import { apiFetch, getToken, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -262,6 +262,7 @@ function resetFilters() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout({
     searchQuery: state.q,
     onSearch: (kw) => {

@@ -1,4 +1,4 @@
-import { apiFetch, requireAuth } from "./api.js";
+import { apiFetch, requireAuth, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -159,6 +159,7 @@ async function removeItem(bookId) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   if (!requireAuth(true)) return;
 

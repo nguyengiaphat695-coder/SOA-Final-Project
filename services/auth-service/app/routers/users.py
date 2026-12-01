@@ -1,138 +1,142 @@
-import uuid
-from fastapi import APIRouter, Depends, status
-from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.database import get_db
-from app.exceptions import AppException
-from app.models import Address, User
-from app.schemas import AddressBody, AddressView, MessageView, UpdateProfileBody, UserView
-from app.security import get_current_user
+"""UC06: profile and address book (BR-AUTH-12).
 
-router = APIRouter(prefix="/api/v1/users", tags=["User Profile & Addresses"])
+Every mutation of the address book locks the owner's users row first, so the limit of 10 and "exactly one default"
+are decided by one transaction at a time; the partial unique index uq_addresses_one_default is the database backstop.
+Another user's address answers 404 (INV-A-02: do not reveal that it exists).
+`address_version` is updated_at, which every change sets with clock_timestamp() (used by the checkout snapshot S9).
+"""
+from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.schemas import AddressBody, AddressView, UpdateProfileBody, UserView
+from app.security import UserRow, get_current_user, load_user
+from bookstore_shared.errors import ApiError
+
+router = APIRouter(prefix="/api/v1/users", tags=["Users"])
+MAX_ADDRESSES = 10
+ADDRESS_COLUMNS = ("id, recipient_name, recipient_phone, province, ward, street_address, legacy_district, is_default, "
+                   "updated_at, created_at")
+
+
+def address_view(row) -> dict:
+    (id_, name, phone, province, ward, street, legacy_district, is_default, updated_at, created_at) = row
+    return {"id": id_, "recipient_name": name, "recipient_phone": phone, "province": province, "ward": ward,
+            "street_address": street, "legacy_district": legacy_district, "is_default": is_default,
+            "address_version": updated_at.isoformat(), "created_at": created_at}
+
+
+async def _get_address(db: AsyncSession, user_id, address_id):
+    row = (await db.execute(text(f"SELECT {ADDRESS_COLUMNS} FROM addresses WHERE id = :a AND user_id = :u"),
+                            {"a": str(address_id), "u": str(user_id)})).first()
+    if row is None:
+        raise ApiError(404, "ADDRESS_NOT_FOUND", "Địa chỉ không tồn tại")
+    return row
+
+
+async def _clear_default(db: AsyncSession, user_id, except_id=None) -> None:
+    await db.execute(text("""UPDATE addresses SET is_default = false, updated_at = clock_timestamp()
+                              WHERE user_id = :u AND is_default AND id IS DISTINCT FROM CAST(:a AS uuid)"""),
+                     {"u": str(user_id), "a": str(except_id) if except_id else None})
 
 
 @router.get("/me", response_model=UserView)
-async def get_profile(current_user: User = Depends(get_current_user)) -> User:
-    return current_user
+async def get_me(current: UserRow = Depends(get_current_user)) -> dict:
+    return current.view()
 
 
 @router.put("/me", response_model=UserView)
-async def update_profile(
-    payload: UpdateProfileBody,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    current_user.full_name = payload.full_name.strip()
-    current_user.phone = payload.phone.strip()
-    await db.commit()
-    await db.refresh(current_user)
-    return current_user
+async def update_me(body: UpdateProfileBody, current: UserRow = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    """Full name and phone only; an `email` field in the body is ignored (BR-AUTH-11, AC-AUTH-08)."""
+    async with db.begin():
+        await db.execute(text("""UPDATE users SET full_name = :n, phone = :p, updated_at = clock_timestamp() WHERE id = :u"""),
+                         {"n": body.full_name.strip(), "p": body.phone, "u": str(current.id)})
+        user = await load_user(db, current.id)
+    return user.view()
 
 
 @router.get("/me/addresses", response_model=list[AddressView])
-async def list_addresses(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> list[Address]:
-    result = await db.execute(
-        select(Address)
-        .where(Address.user_id == current_user.id)
-        .order_by(Address.is_default.desc(), Address.created_at.desc())
-    )
-    return list(result.scalars().all())
+async def list_addresses(current: UserRow = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> list[dict]:
+    rows = (await db.execute(text(f"""SELECT {ADDRESS_COLUMNS} FROM addresses WHERE user_id = :u
+                                      ORDER BY is_default DESC, created_at DESC, id"""), {"u": str(current.id)})).all()
+    return [address_view(r) for r in rows]
 
 
 @router.post("/me/addresses", response_model=AddressView, status_code=status.HTTP_201_CREATED)
-async def create_address(
-    payload: AddressBody,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> Address:
-    existing_result = await db.execute(select(Address.id).where(Address.user_id == current_user.id).limit(1))
-    has_any_address = existing_result.scalar_one_or_none() is not None
-    should_be_default = payload.is_default or (not has_any_address)
-
-    if should_be_default:
-        await db.execute(
-            update(Address).where(Address.user_id == current_user.id).values(is_default=False)
-        )
-
-    address = Address(
-        user_id=current_user.id,
-        recipient_name=payload.recipient_name.strip(),
-        recipient_phone=payload.recipient_phone.strip(),
-        province=payload.province.strip(),
-        district=payload.district.strip(),
-        ward=payload.ward.strip(),
-        street_address=payload.street_address.strip(),
-        is_default=should_be_default,
-    )
-    db.add(address)
-    await db.commit()
-    await db.refresh(address)
-    return address
+async def create_address(body: AddressBody, current: UserRow = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    async with db.begin():
+        await load_user(db, current.id, lock=True)
+        count, has_default = (await db.execute(text("SELECT count(*), bool_or(is_default) FROM addresses WHERE user_id = :u"),
+                                               {"u": str(current.id)})).one()
+        if count >= MAX_ADDRESSES:
+            raise ApiError(409, "ADDRESS_LIMIT", f"Sổ địa chỉ tối đa {MAX_ADDRESSES} địa chỉ")
+        make_default = body.is_default or not has_default         # the first address is the default
+        if make_default and has_default:
+            await _clear_default(db, current.id)
+        row = (await db.execute(text(f"""
+            INSERT INTO addresses (user_id, recipient_name, recipient_phone, province, ward, street_address, is_default,
+                                   created_at, updated_at)
+            VALUES (:u, :n, :ph, :pr, :w, :s, :d, clock_timestamp(), clock_timestamp()) RETURNING {ADDRESS_COLUMNS}"""),
+            {"u": str(current.id), "n": body.recipient_name.strip(), "ph": body.recipient_phone, "pr": body.province,
+             "w": body.ward.strip(), "s": body.street_address.strip(), "d": make_default})).one()
+    return address_view(row)
 
 
 @router.put("/me/addresses/{address_id}", response_model=AddressView)
-async def update_address(
-    address_id: uuid.UUID,
-    payload: AddressBody,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> Address:
-    result = await db.execute(select(Address).where(Address.id == address_id))
-    address = result.scalar_one_or_none()
-    if address is None:
-        raise AppException(status.HTTP_404_NOT_FOUND, "ADDRESS_NOT_FOUND", "Không tìm thấy địa chỉ")
-    if address.user_id != current_user.id:
-        raise AppException(status.HTTP_403_FORBIDDEN, "FORBIDDEN", "Bạn không có quyền sửa địa chỉ này")
-
-    if payload.is_default:
-        await db.execute(
-            update(Address)
-            .where(Address.user_id == current_user.id, Address.id != address_id)
-            .values(is_default=False)
-        )
-
-    address.recipient_name = payload.recipient_name.strip()
-    address.recipient_phone = payload.recipient_phone.strip()
-    address.province = payload.province.strip()
-    address.district = payload.district.strip()
-    address.ward = payload.ward.strip()
-    address.street_address = payload.street_address.strip()
-    address.is_default = payload.is_default
-    await db.commit()
-    await db.refresh(address)
-    return address
+async def update_address(address_id: str, body: AddressBody, current: UserRow = Depends(get_current_user),
+                         db: AsyncSession = Depends(get_db)) -> dict:
+    address_id = _uuid(address_id)
+    async with db.begin():
+        await load_user(db, current.id, lock=True)
+        existing = await _get_address(db, current.id, address_id)
+        # The default can be moved to this address, never removed from it (exactly one default while any exists).
+        make_default = existing[7] or body.is_default
+        if make_default and not existing[7]:
+            await _clear_default(db, current.id, except_id=address_id)
+        row = (await db.execute(text(f"""
+            UPDATE addresses SET recipient_name = :n, recipient_phone = :ph, province = :pr, ward = :w, street_address = :s,
+                                 is_default = :d, updated_at = clock_timestamp()
+             WHERE id = :a AND user_id = :u RETURNING {ADDRESS_COLUMNS}"""),
+            {"a": str(address_id), "u": str(current.id), "n": body.recipient_name.strip(), "ph": body.recipient_phone,
+             "pr": body.province, "w": body.ward.strip(), "s": body.street_address.strip(), "d": make_default})).one()
+    return address_view(row)
 
 
-@router.delete("/me/addresses/{address_id}", response_model=MessageView)
-async def delete_address(
-    address_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> MessageView:
-    result = await db.execute(select(Address).where(Address.id == address_id))
-    address = result.scalar_one_or_none()
-    if address is None:
-        raise AppException(status.HTTP_404_NOT_FOUND, "ADDRESS_NOT_FOUND", "Không tìm thấy địa chỉ")
-    if address.user_id != current_user.id:
-        raise AppException(status.HTTP_403_FORBIDDEN, "FORBIDDEN", "Bạn không có quyền xóa địa chỉ này")
+@router.delete("/me/addresses/{address_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_address(address_id: str, current: UserRow = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> Response:
+    address_id = _uuid(address_id)
+    async with db.begin():
+        await load_user(db, current.id, lock=True)
+        deleted = (await db.execute(text("DELETE FROM addresses WHERE id = :a AND user_id = :u RETURNING is_default"),
+                                    {"a": str(address_id), "u": str(current.id)})).first()
+        if deleted is None:
+            raise ApiError(404, "ADDRESS_NOT_FOUND", "Địa chỉ không tồn tại")
+        if deleted[0]:       # the newest remaining address becomes the default (BR-AUTH-12)
+            await db.execute(text("""
+                UPDATE addresses SET is_default = true, updated_at = clock_timestamp()
+                 WHERE id = (SELECT id FROM addresses WHERE user_id = :u ORDER BY created_at DESC, id DESC LIMIT 1)"""),
+                {"u": str(current.id)})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    was_default = address.is_default
-    await db.delete(address)
-    await db.flush()
 
-    if was_default:
-        next_result = await db.execute(
-            select(Address)
-            .where(Address.user_id == current_user.id)
-            .order_by(Address.created_at.desc())
-            .limit(1)
-        )
-        next_address = next_result.scalar_one_or_none()
-        if next_address is not None:
-            next_address.is_default = True
+@router.post("/me/addresses/{address_id}/default", response_model=AddressView)
+async def set_default_address(address_id: str, current: UserRow = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    address_id = _uuid(address_id)
+    async with db.begin():
+        await load_user(db, current.id, lock=True)
+        existing = await _get_address(db, current.id, address_id)
+        if existing[7]:
+            return address_view(existing)
+        await _clear_default(db, current.id, except_id=address_id)
+        row = (await db.execute(text(f"""UPDATE addresses SET is_default = true, updated_at = clock_timestamp()
+                                          WHERE id = :a RETURNING {ADDRESS_COLUMNS}"""), {"a": str(address_id)})).one()
+    return address_view(row)
 
-    await db.commit()
-    return MessageView(message="Đã xóa địa chỉ giao hàng")
+
+def _uuid(value: str):
+    import uuid
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise ApiError(404, "ADDRESS_NOT_FOUND", "Địa chỉ không tồn tại")

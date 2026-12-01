@@ -1,2 +1,5 @@
 pytest==8.3.4
 httpx==0.28.1
+# P6-02: local SMTP sink for tests/p602/test_smtp_worker.py (the in-process worker test also needs
+# services/notification-service/requirements.txt and infra/db/requirements.txt installed)
+aiosmtpd==1.4.6

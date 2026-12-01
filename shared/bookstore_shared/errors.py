@@ -24,6 +24,12 @@ def error_body(code: str, message: str, details: Any = None, legacy_detail: Any 
     return body
 
 
+def safe_validation_errors(errors: list) -> list[dict]:
+    """Validation details without `input` (it would echo passwords/tokens back) and without `ctx` (exception objects
+    that are not JSON serialisable)."""
+    return [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")} for e in errors]
+
+
 def install_error_handlers(app) -> None:
     """For new services; baseline services keep their own handlers but build bodies with error_body()."""
     from fastapi import HTTPException, Request
@@ -36,7 +42,8 @@ def install_error_handlers(app) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):
-        return JSONResponse(status_code=422, content=error_body("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", exc.errors(), exc.errors()))
+        details = safe_validation_errors(exc.errors())
+        return JSONResponse(status_code=422, content=error_body("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", details, details))
 
     @app.exception_handler(HTTPException)
     async def _http(_: Request, exc: HTTPException):
