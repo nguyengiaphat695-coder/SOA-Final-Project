@@ -124,6 +124,12 @@ Prometheus và Grafana chỉ lắng nghe trên `127.0.0.1`, không truy cập đ
 
 Nút điền nhanh trên trang đăng nhập chỉ điền email; mật khẩu không nằm trong mã nguồn.
 
+Hai tài khoản này được tạo sẵn ở trạng thái đã xác minh email (ngoại lệ có ghi chép, BR-AUTH-11). Địa chỉ email của chúng là địa chỉ minh họa, không phải hộp thư thật.
+
+### 4.3. Dữ liệu sách mẫu (BR-CAT-14)
+
+Database mới được seed 26 ấn bản (5 tiếng Việt, 21 ngoại văn). ISBN, tên sách, NXB, năm và số trang của từng ấn bản đều đối chiếu với bản ghi ISBN trên Open Library (`https://openlibrary.org/isbn/<isbn13>`); không có ISBN tự tạo. Ảnh bìa là ảnh minh họa, không phải bìa thật. Giá và tồn là số liệu demo. Tồn ban đầu được ghi vào sổ kho bằng chứng từ `SEED-OPENING-BALANCE`, tách biệt với phiếu nhập hàng thật. 60 đầu sách mẫu của bản baseline không được dùng lại vì phần lớn ISBN sai checksum và không có nguồn (xem `docs/P6_03_ISBN_MAPPING.md`).
+
 ---
 
 ## 5. Hướng dẫn Public Internet với `ngrok` & Kiểm thử VNPay Sandbox

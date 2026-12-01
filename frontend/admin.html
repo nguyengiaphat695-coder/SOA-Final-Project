@@ -66,6 +66,8 @@
           <div class="flex flex-wrap gap-2">
             <button id="btn-open-cat-modal" type="button" class="px-3.5 py-2 rounded-xl border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-50">+ Thể loại</button>
             <button id="btn-open-pub-modal" type="button" class="px-3.5 py-2 rounded-xl border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-50">+ NXB</button>
+            <button id="btn-open-author-modal" type="button" class="px-3.5 py-2 rounded-xl border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-50">+ Tác giả</button>
+            <button id="btn-low-stock" type="button" class="px-3.5 py-2 rounded-xl border border-amber-300 text-xs font-bold text-amber-800 hover:bg-amber-50">Tồn thấp <span id="low-stock-count">0</span></button>
             <button id="btn-open-add-book" type="button" class="px-4 py-2 rounded-xl bg-[#C92127] hover:bg-[#A61B20] text-white text-xs font-bold">+ Thêm sách mới</button>
           </div>
         </div>
@@ -77,7 +79,7 @@
                 <th class="p-3">Sách</th>
                 <th class="p-3">ISBN / Thể loại</th>
                 <th class="p-3 text-right">Giá bán / Bìa</th>
-                <th class="p-3 text-center">Tồn kho</th>
+                <th class="p-3 text-center">Có thể bán / Đang giữ</th>
                 <th class="p-3 text-center">Trạng thái</th>
                 <th class="p-3 text-right">Thao tác</th>
               </tr>
@@ -199,16 +201,26 @@
       <form id="book-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
         <input id="bf-id" type="hidden" />
         <div>
-          <label class="block text-xs font-bold text-gray-700 mb-1">ISBN (10–20 ký tự)</label>
+          <label class="block text-xs font-bold text-gray-700 mb-1">ISBN-13 (978/979) hoặc ISBN-10, cho phép dấu gạch</label>
           <input id="bf-isbn" type="text" required minlength="10" maxlength="20" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
         </div>
         <div>
           <label class="block text-xs font-bold text-gray-700 mb-1">Tên sách</label>
           <input id="bf-title" type="text" required minlength="2" maxlength="255" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
         </div>
-        <div>
-          <label class="block text-xs font-bold text-gray-700 mb-1">Tác giả</label>
-          <input id="bf-author" type="text" required minlength="2" maxlength="150" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+        <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">Tác giả (theo thứ tự, 1–10)</label>
+            <div class="flex gap-2"><select id="bf-author-pick" class="flex-1 min-w-0 px-2 py-2 rounded-xl border border-gray-300 bg-white"></select>
+              <button type="button" id="bf-author-add" class="px-3 rounded-xl border border-gray-300 text-xs font-bold">Thêm</button></div>
+            <ol id="bf-authors" class="mt-2 space-y-1 text-xs list-decimal list-inside"></ol>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">Người dịch (tùy chọn, 0–5)</label>
+            <div class="flex gap-2"><select id="bf-translator-pick" class="flex-1 min-w-0 px-2 py-2 rounded-xl border border-gray-300 bg-white"></select>
+              <button type="button" id="bf-translator-add" class="px-3 rounded-xl border border-gray-300 text-xs font-bold">Thêm</button></div>
+            <ol id="bf-translators" class="mt-2 space-y-1 text-xs list-decimal list-inside"></ol>
+          </div>
         </div>
         <div>
           <label class="block text-xs font-bold text-gray-700 mb-1">URL ảnh bìa</label>
@@ -241,19 +253,17 @@
           <label class="block text-xs font-bold text-gray-700 mb-1">Giá bán (₫)</label>
           <input id="bf-sale-price" type="number" required min="0" step="1000" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
         </div>
-        <div id="bf-stock-wrap">
-          <label class="block text-xs font-bold text-gray-700 mb-1">Tồn kho ban đầu</label>
-          <input id="bf-stock" type="number" required min="0" value="20" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">Ngưỡng cảnh báo tồn thấp</label>
+          <input id="bf-threshold" type="number" required min="0" value="5" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+          <p class="text-[11px] text-gray-500 mt-1">Tồn kho chỉ thay đổi qua Nhập kho / Điều chỉnh / Kiểm kê (nút "Kho").</p>
         </div>
         <div class="flex items-center gap-4 pt-4">
           <label class="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
             <input id="bf-featured" type="checkbox" class="rounded border-gray-300 text-[#C92127]" />
             <span>Sách nổi bật</span>
           </label>
-          <label id="bf-active-wrap" class="hidden flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
-            <input id="bf-active" type="checkbox" checked class="rounded border-gray-300 text-[#C92127]" />
-            <span>Đang mở bán</span>
-          </label>
+
         </div>
         <div class="sm:col-span-2">
           <label class="block text-xs font-bold text-gray-700 mb-1">Mô tả nội dung</label>
@@ -270,36 +280,54 @@
   <div id="inv-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-gray-100">
-        <h3 class="text-base font-extrabold text-gray-900">Điều chỉnh tồn kho</h3>
+        <h3 class="text-base font-extrabold text-gray-900">Nghiệp vụ kho</h3>
         <button type="button" data-close-modal="inv-modal" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
       </div>
       <form id="inv-form" class="space-y-3 text-sm">
         <input id="inv-book-id" type="hidden" />
         <div id="inv-book-title" class="font-bold text-gray-900"></div>
-        <div class="text-xs text-gray-500">Tồn kho hiện tại: <span id="inv-current" class="font-bold text-gray-800"></span></div>
-        <div class="flex gap-4 text-xs font-bold">
-          <label class="flex items-center gap-1.5 cursor-pointer">
-            <input type="radio" name="inv_mode" value="delta" checked class="text-[#C92127]" />
-            <span>Cộng / Trừ số lượng (delta)</span>
-          </label>
-          <label class="flex items-center gap-1.5 cursor-pointer">
-            <input type="radio" name="inv_mode" value="set" class="text-[#C92127]" />
-            <span>Đặt số mới</span>
-          </label>
+        <div class="text-xs text-gray-500">Có thể bán: <span id="inv-current" class="font-bold text-gray-800"></span> · Đang giữ cho đơn: <span id="inv-held" class="font-bold text-gray-800"></span></div>
+        <div class="flex flex-wrap gap-4 text-xs font-bold">
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="inv_mode" value="receipt" checked class="text-[#C92127]" /><span>Nhập kho</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="inv_mode" value="adjust" class="text-[#C92127]" /><span>Điều chỉnh ±</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="inv_mode" value="stocktake" class="text-[#C92127]" /><span>Kiểm kê</span></label>
         </div>
         <div>
-          <label for="inv-value" class="block text-xs font-bold text-gray-700 mb-1">Giá trị</label>
+          <label id="inv-value-label" for="inv-value" class="block text-xs font-bold text-gray-700 mb-1">Số lượng nhập</label>
           <input id="inv-value" type="number" required value="10" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
         </div>
-        <div>
-          <label for="inv-reason" class="block text-xs font-bold text-gray-700 mb-1">Ghi chú (tùy chọn)</label>
-          <input id="inv-reason" type="text" maxlength="80" value="ADMIN_ADJUST" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+        <div id="inv-doc-wrap">
+          <label for="inv-doc" class="block text-xs font-bold text-gray-700 mb-1">Số chứng từ (phiếu nhập / hóa đơn) *</label>
+          <input id="inv-doc" type="text" maxlength="50" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-close-modal="inv-modal" class="px-4 py-2 rounded-xl border border-gray-300 font-semibold">Hủy</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-[#C92127] text-white font-bold">Cập nhật kho</button>
+        <div id="inv-reason-wrap" class="hidden">
+          <label for="inv-reason" class="block text-xs font-bold text-gray-700 mb-1">Lý do *</label>
+          <select id="inv-reason" class="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white">
+            <option value="DAMAGED">Hư hỏng</option><option value="LOST">Thất lạc</option><option value="CORRECTION">Sửa sai</option>
+          </select>
+        </div>
+        <div>
+          <label for="inv-note" class="block text-xs font-bold text-gray-700 mb-1">Ghi chú <span id="inv-note-req">(tùy chọn)</span></label>
+          <input id="inv-note" type="text" maxlength="200" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+        </div>
+        <div class="flex justify-between gap-2 pt-2">
+          <button type="button" id="inv-show-ledger" class="px-3 py-2 rounded-xl border border-gray-300 text-xs font-semibold">Xem sổ biến động</button>
+          <div class="flex gap-2">
+            <button type="button" data-close-modal="inv-modal" class="px-4 py-2 rounded-xl border border-gray-300 font-semibold">Hủy</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-[#C92127] text-white font-bold">Ghi sổ</button>
+          </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="ledger-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+        <h3 id="ledger-title" class="text-base font-extrabold text-gray-900">Sổ biến động kho</h3>
+        <button type="button" data-close-modal="ledger-modal" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
+      </div>
+      <div id="ledger-body" class="overflow-x-auto text-xs"></div>
     </div>
   </div>
 

@@ -71,7 +71,8 @@ def gw_container():
 
 
 def test_spec_parsed():
-    assert len(ENDPOINTS) == 105 and len(INTERNAL) == 23 and len(PUBLIC) == 82
+    # 105 at design freeze + GET /api/v1/admin/authors approved by the Architect when closing P6-03 (01/12/2026)
+    assert len(ENDPOINTS) == 106 and len(INTERNAL) == 23 and len(PUBLIC) == 83
 
 
 def test_every_public_endpoint_routes_to_its_service(gw):

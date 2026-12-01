@@ -146,6 +146,10 @@
             <input id="filter-featured" type="checkbox" class="rounded border-gray-300 text-[#C92127] focus:ring-[#C92127]" />
             <span class="font-medium">Chỉ xem sách nổi bật</span>
           </label>
+          <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+            <input id="filter-in-stock" type="checkbox" class="rounded border-gray-300 text-[#C92127] focus:ring-[#C92127]" />
+            <span class="font-medium">Chỉ sách còn hàng</span>
+          </label>
 
           <button type="submit" class="w-full py-2.5 rounded-xl bg-[#C92127] hover:bg-[#A61B20] text-white text-sm font-bold transition shadow-sm">
             Áp dụng bộ lọc
@@ -165,7 +169,9 @@
               <option value="newest">Mới nhất</option>
               <option value="price_asc">Giá tăng dần</option>
               <option value="price_desc">Giá giảm dần</option>
-              <option value="discount_desc">Giảm giá nhiều nhất</option>
+              <option value="discount">Giảm giá nhiều nhất</option>
+              <option value="bestseller">Bán chạy</option>
+              <option value="rating">Đánh giá cao</option>
             </select>
           </div>
         </div>

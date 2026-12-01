@@ -130,21 +130,30 @@ def book_factory(
 ) -> Callable[..., dict]:
     cat_id, pub_id = catalog_refs
 
+    def _valid_isbn13() -> str:
+        # random TEST ISBN with a correct check digit (BR-CAT-02); titles are clearly test data, never a real book
+        core = "9798" + f"{uuid.uuid4().int % 10**8:08d}"
+        return core + str((10 - sum(int(c) * (1 if i % 2 == 0 else 3) for i, c in enumerate(core)) % 10) % 10)
+
     def _create_book(
         stock_quantity: int = 20,
         original_price: int = 120000,
         sale_price: int = 100000,
         is_featured: bool = False,
     ) -> dict:
+        # P6-03: books are created by the admin catalogue API with author records (BR-CAT-05) and stock only enters
+        # through a goods receipt with a document number (BR-CAT-15, BR-INV-03); the baseline posted stock directly.
         token = uuid.uuid4().hex[:8].upper()
-        isbn = f"978604{uuid.uuid4().int % 10000000:07d}"
+        author = http_client.post("/api/v1/admin/authors", headers=admin_headers,
+                                  json={"display_name": "Tac Gia Kiem Thu", "disambiguation": f"test {token}"})
+        assert author.status_code == 201, f"Tao tac gia test that bai: {author.text}"
         resp = http_client.post(
-            "/api/v1/books",
+            "/api/v1/admin/books",
             headers=admin_headers,
             json={
-                "isbn": isbn,
+                "isbn": _valid_isbn13(),
                 "title": f"Sach Kiem Thu E2E {token}",
-                "author": "Tac Gia Kiem Thu",
+                "author_ids": [author.json()["id"]],
                 "category_id": cat_id,
                 "publisher_id": pub_id,
                 "publish_year": 2025,
@@ -152,14 +161,19 @@ def book_factory(
                 "weight_grams": 300,
                 "original_price": original_price,
                 "sale_price": sale_price,
-                "stock_quantity": stock_quantity,
                 "cover_url": "/assets/covers/de-men-phieu-luu-ky.svg",
                 "description": f"Mo ta sach kiem thu {token}",
                 "is_featured": is_featured,
             },
         )
         assert resp.status_code == 201, f"Tao sach test that bai: {resp.text}"
-        return resp.json()
+        book = resp.json()["book"]
+        if stock_quantity:
+            rec = http_client.post("/api/v1/admin/inventory/receipts", headers=admin_headers,
+                                   json={"book_id": book["id"], "quantity": stock_quantity, "document_no": f"TEST-{token}"})
+            assert rec.status_code == 201, f"Nhap kho test that bai: {rec.text}"
+        book["stock_quantity"] = stock_quantity
+        return book
 
     return _create_book
 

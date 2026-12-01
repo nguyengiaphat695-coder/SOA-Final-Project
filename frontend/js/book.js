@@ -5,6 +5,7 @@ import {
   FALLBACK_COVER,
   formatVnd,
   initLayout,
+  normalizeBook,
   refreshCartBadge,
   renderBookCard,
   showToast,
@@ -83,7 +84,7 @@ async function loadRelatedBooks(categoryId, currentId) {
   const section = document.getElementById("related-section");
   const grid = document.getElementById("related-books");
   try {
-    const data = await apiFetch(`/api/v1/books?category_id=${encodeURIComponent(categoryId)}&page=1&page_size=6`);
+    const data = await apiFetch(`/api/v1/books?category=${encodeURIComponent(categoryId)}&page=1&size=6`);
     const related = (data.items || []).filter((b) => b.id !== currentId).slice(0, 5);
     if (related.length === 0) return;
     section.classList.remove("hidden");
@@ -162,6 +163,11 @@ function renderBookDetail(book) {
     addBtn.classList.add("opacity-50", "cursor-not-allowed");
     buyBtn.classList.add("opacity-50", "cursor-not-allowed");
   }
+  if (!book.is_active) {
+    // BR-CAT-11: an INACTIVE book keeps its page (old orders link to it) but cannot be bought
+    addBtn.classList.add("hidden");
+    buyBtn.classList.add("hidden");
+  }
 
   document.getElementById("book-description").textContent =
     book.description || "Đang cập nhật mô tả chi tiết cho tựa sách này.";
@@ -169,6 +175,7 @@ function renderBookDetail(book) {
   const specs = [
     ["Mã ISBN", book.isbn],
     ["Tác giả", book.author],
+    ...(book.translator ? [["Người dịch", book.translator]] : []),
     ["Thể loại", book.category_name],
     ["Nhà xuất bản", book.publisher_name],
     ["Năm xuất bản", String(book.publish_year)],
@@ -229,7 +236,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btn-buy-now").addEventListener("click", () => handleAddCart(true));
 
   try {
-    const book = await apiFetch(`/api/v1/books/${encodeURIComponent(bookId)}`);
+    const book = normalizeBook(await apiFetch(`/api/v1/books/${encodeURIComponent(bookId)}`));
     renderBookDetail(book);
   } catch (err) {
     loadingEl.classList.add("hidden");

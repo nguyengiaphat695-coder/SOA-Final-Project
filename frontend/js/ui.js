@@ -309,7 +309,30 @@ export function bindFallbackImages(root = document) {
   });
 }
 
-export function renderBookCard(book, compact = false) {
+// Maps the Catalog API book shape (API_SPECIFICATION 2.2) to the fields the existing templates use.
+export function normalizeBook(raw) {
+  if (!raw) return raw;
+  const detail = raw.book ? raw : null;
+  const b = detail ? { ...raw.book } : { ...raw };
+  const authors = detail ? (detail.authors || []).map((a) => a.display_name) : b.authors || [];
+  const translators = detail ? (detail.translators || []).map((a) => a.display_name) : [];
+  return {
+    ...b,
+    author: authors.join(", ") || b.author_text || b.author || "",
+    translator: translators.join(", "),
+    _authors: detail ? detail.authors || [] : [],
+    _translators: detail ? detail.translators || [] : [],
+    isbn: b.isbn13 || b.isbn,
+    stock_quantity: detail ? detail.available : b.available ?? b.stock_quantity,
+    category_id: b.category ? b.category.id : b.category_id,
+    category_name: b.category ? b.category.name : b.category_name,
+    publisher_id: b.publisher ? b.publisher.id : b.publisher_id,
+    publisher_name: b.publisher ? b.publisher.name : b.publisher_name,
+  };
+}
+
+export function renderBookCard(rawBook, compact = false) {
+  const book = normalizeBook(rawBook);
   const hasDiscount = Number(book.discount_percent || 0) > 0 && Number(book.original_price) > Number(book.sale_price);
   const outOfStock = !book.is_active || Number(book.stock_quantity || 0) <= 0;
   return `

@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatVnd,
   initLayout,
+  normalizeBook,
   renderBadge,
   renderPagination,
   renderTrackingTimeline,
@@ -40,13 +41,18 @@ function switchAdminTab(tabName) {
   });
 }
 
+let authorsList = [];
+const picked = { authors: [], translators: [] };
+
 async function loadMetaLists() {
-  const [cats, pubs] = await Promise.all([
+  const [cats, pubs, authors] = await Promise.all([
     apiFetch("/api/v1/categories"),
     apiFetch("/api/v1/publishers"),
+    apiFetch("/api/v1/admin/authors"),
   ]);
   categories = cats;
   publishers = pubs;
+  authorsList = authors;
 
   document.getElementById("bf-category").innerHTML = categories
     .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
@@ -54,21 +60,81 @@ async function loadMetaLists() {
   document.getElementById("bf-publisher").innerHTML = publishers
     .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
     .join("");
+  // Same names are different people: show the disambiguation so the admin picks the right record.
+  const options = authorsList
+    .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.display_name)}${a.disambiguation ? ` (${escapeHtml(a.disambiguation)})` : ""}</option>`)
+    .join("");
+  document.getElementById("bf-author-pick").innerHTML = options;
+  document.getElementById("bf-translator-pick").innerHTML = options;
+}
+
+function renderPicked(kind) {
+  const list = document.getElementById(kind === "authors" ? "bf-authors" : "bf-translators");
+  list.innerHTML = picked[kind]
+    .map((id, i) => {
+      const a = authorsList.find((x) => x.id === id);
+      return `<li class="flex items-center justify-between gap-2"><span>${escapeHtml(a ? a.display_name : id)}</span>
+        <span class="whitespace-nowrap">
+          <button type="button" data-kind="${kind}" data-up="${i}" class="px-1.5 border rounded">↑</button>
+          <button type="button" data-kind="${kind}" data-rm="${i}" class="px-1.5 border rounded text-rose-700">×</button>
+        </span></li>`;
+    })
+    .join("");
+  list.querySelectorAll("[data-up]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const i = Number(b.dataset.up);
+      if (i > 0) [picked[kind][i - 1], picked[kind][i]] = [picked[kind][i], picked[kind][i - 1]];
+      renderPicked(kind);
+    })
+  );
+  list.querySelectorAll("[data-rm]").forEach((b) =>
+    b.addEventListener("click", () => {
+      picked[kind].splice(Number(b.dataset.rm), 1);
+      renderPicked(kind);
+    })
+  );
+}
+
+async function loadLowStock() {
+  try {
+    const data = await apiFetch("/api/v1/admin/inventory/low-stock");
+    document.getElementById("low-stock-count").textContent = String(data.items.length);
+    return data.items;
+  } catch {
+    return [];
+  }
+}
+
+async function showLedger(bookId, title) {
+  const data = await apiFetch(`/api/v1/admin/inventory/movements?book_id=${encodeURIComponent(bookId)}&size=100`);
+  document.getElementById("ledger-title").textContent = `Sổ biến động kho — ${title}`;
+  const label = { RECEIPT: "Nhập kho", ADJUSTMENT: "Điều chỉnh", RESERVE: "Giữ cho đơn", RELEASE: "Trả giữ", CONSUME: "Xuất (bàn giao)", RETURN_RESTOCK: "Nhập lại hàng hoàn", RETURN_WRITE_OFF: "Hàng hoàn hỏng" };
+  document.getElementById("ledger-body").innerHTML = `
+    <table class="w-full text-left border-collapse">
+      <thead><tr class="border-b bg-gray-50 text-gray-500 uppercase"><th class="p-2">Thời điểm</th><th class="p-2">Loại</th><th class="p-2 text-right">SL</th>
+        <th class="p-2 text-right">Trước → Sau</th><th class="p-2">Chứng từ / Lý do / Đơn</th><th class="p-2">Ghi chú</th><th class="p-2">Người</th></tr></thead>
+      <tbody class="divide-y">${data.items
+        .map(
+          (m) => `<tr><td class="p-2 whitespace-nowrap">${escapeHtml(formatDateTime(m.created_at))}</td><td class="p-2">${escapeHtml(label[m.movement_type] || m.movement_type)}</td>
+          <td class="p-2 text-right">${m.quantity}</td><td class="p-2 text-right whitespace-nowrap">${m.available_before} → ${m.available_after}</td>
+          <td class="p-2">${escapeHtml(m.document_no || m.reason_code || (m.order_id ? `Đơn ${m.order_id.slice(0, 8)}` : ""))}</td>
+          <td class="p-2">${escapeHtml(m.note || "")}</td><td class="p-2">${escapeHtml(m.actor_type)}</td></tr>`
+        )
+        .join("") || `<tr><td colspan="7" class="p-3 text-gray-500">Chưa có biến động.</td></tr>`}</tbody>
+    </table>`;
+  document.getElementById("ledger-modal").classList.remove("hidden");
 }
 
 async function loadAdminBooks() {
   const q = document.getElementById("admin-book-q").value.trim();
   const includeInactive = document.getElementById("admin-book-inactive").checked;
-  const qs = new URLSearchParams({
-    page: String(pageState.books),
-    page_size: "10",
-    include_inactive: String(includeInactive),
-  });
+  const qs = new URLSearchParams({ page: String(pageState.books), size: "10", status: includeInactive ? "all" : "active" });
   if (q) qs.set("q", q);
 
-  const data = await apiFetch(`/api/v1/books?${qs.toString()}`);
+  const data = await apiFetch(`/api/v1/admin/books?${qs.toString()}`);
   document.getElementById("kpi-books").textContent = String(data.total);
-  cachedBooks = data.items || [];
+  cachedBooks = (data.items || []).map((b) => ({ ...normalizeBook(b), held: b.held || 0 }));
+  loadLowStock();
 
   const tbody = document.getElementById("admin-books-tbody");
   tbody.innerHTML = cachedBooks
@@ -92,24 +158,23 @@ async function loadAdminBooks() {
           <div class="font-extrabold text-[#C92127]">${formatVnd(b.sale_price)}</div>
           <div class="text-gray-400 line-through">${formatVnd(b.original_price)}</div>
         </td>
-        <td class="p-3 text-center">
+        <td class="p-3 text-center whitespace-nowrap">
           <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${
             b.stock_quantity > 5 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
           }">${b.stock_quantity}</span>
+          <span class="text-xs text-gray-500"> / ${b.held}</span>
         </td>
         <td class="p-3 text-center">
           <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
             b.is_active ? "bg-emerald-100 text-emerald-800" : "bg-gray-200 text-gray-600"
-          }">${b.is_active ? "Đang bán" : "Ngừng bán"}</span>
+          }">${b.is_active ? "Đang bán" : "Ngừng kinh doanh"}</span>
         </td>
         <td class="p-3 text-right space-x-1 whitespace-nowrap">
           <button type="button" data-inv-book="${escapeHtml(b.id)}" class="btn-inv-book px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800">Kho</button>
           <button type="button" data-edit-book="${escapeHtml(b.id)}" class="btn-edit-book px-2.5 py-1 rounded-lg border border-gray-300 hover:bg-gray-50 text-xs font-bold">Sửa</button>
-          ${
-            b.is_active
-              ? `<button type="button" data-del-book="${escapeHtml(b.id)}" class="btn-del-book px-2.5 py-1 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold">Ẩn</button>`
-              : ""
-          }
+          <button type="button" data-toggle-book="${escapeHtml(b.id)}" class="btn-toggle-book px-2.5 py-1 rounded-lg border ${
+            b.is_active ? "border-rose-200 text-rose-700 hover:bg-rose-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+          } text-xs font-bold">${b.is_active ? "Ngừng bán" : "Mở bán"}</button>
         </td>
       </tr>
     `
@@ -119,9 +184,12 @@ async function loadAdminBooks() {
   bindFallbackImages(tbody);
 
   tbody.querySelectorAll(".btn-edit-book").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const book = cachedBooks.find((x) => x.id === btn.dataset.editBook);
-      if (book) openBookModal(book);
+    btn.addEventListener("click", async () => {
+      try {
+        openBookModal(normalizeBook(await apiFetch(`/api/v1/books/${encodeURIComponent(btn.dataset.editBook)}`)), true);
+      } catch (err) {
+        showToast(err.message || "Không thể tải sách", "error");
+      }
     });
   });
 
@@ -132,38 +200,53 @@ async function loadAdminBooks() {
       document.getElementById("inv-book-id").value = book.id;
       document.getElementById("inv-book-title").textContent = book.title;
       document.getElementById("inv-current").textContent = `${book.stock_quantity} quyển`;
+      document.getElementById("inv-held").textContent = `${book.held} quyển`;
       document.getElementById("inv-value").value = "10";
+      document.getElementById("inv-doc").value = "";
+      document.getElementById("inv-note").value = "";
+      document.querySelector('input[name="inv_mode"][value="receipt"]').checked = true;
+      syncInvMode();
       document.getElementById("inv-modal").classList.remove("hidden");
     });
   });
 
-  tbody.querySelectorAll(".btn-del-book").forEach((btn) => {
+  tbody.querySelectorAll(".btn-toggle-book").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      const book = cachedBooks.find((x) => x.id === btn.dataset.toggleBook);
+      if (!book) return;
       try {
-        await apiFetch(`/api/v1/books/${encodeURIComponent(btn.dataset.delBook)}`, {
-          method: "DELETE",
+        await apiFetch(`/api/v1/admin/books/${encodeURIComponent(book.id)}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_active: !book.is_active }),
         });
-        showToast("Đã ngừng bán (soft delete) đầu sách");
+        showToast(book.is_active ? "Đã ngừng kinh doanh đầu sách" : "Đã mở bán lại đầu sách");
         loadAdminBooks();
       } catch (err) {
-        showToast(err.message || "Không thể ẩn sách", "error");
+        showToast(err.message || "Không thể đổi trạng thái", "error");
       }
     });
   });
 
-  renderPagination(document.getElementById("admin-books-pagination"), data.page, data.total_pages, (p) => {
+  renderPagination(document.getElementById("admin-books-pagination"), data.page, Math.max(1, Math.ceil(data.total / data.size)), (p) => {
     pageState.books = p;
     loadAdminBooks();
   });
 }
 
-function openBookModal(book = null) {
-  const isEdit = Boolean(book);
+function syncInvMode() {
+  const mode = document.querySelector('input[name="inv_mode"]:checked').value;
+  document.getElementById("inv-doc-wrap").classList.toggle("hidden", mode !== "receipt");
+  document.getElementById("inv-reason-wrap").classList.toggle("hidden", mode !== "adjust");
+  document.getElementById("inv-value-label").textContent =
+    mode === "receipt" ? "Số lượng nhập" : mode === "adjust" ? "Số điều chỉnh (+ tăng / − giảm)" : "Số đếm thực tế trong kho (gồm cả hàng đang giữ)";
+  document.getElementById("inv-note-req").textContent = mode === "receipt" ? "(tùy chọn)" : "*";
+}
+
+function openBookModal(book = null, isEdit = false) {
   document.getElementById("book-modal-title").textContent = isEdit ? "Cập nhật thông tin sách" : "Thêm đầu sách mới";
   document.getElementById("bf-id").value = book ? book.id : "";
   document.getElementById("bf-isbn").value = book ? book.isbn : "";
   document.getElementById("bf-title").value = book ? book.title : "";
-  document.getElementById("bf-author").value = book ? book.author : "";
   document.getElementById("bf-cover").value = book ? book.cover_url : "/assets/covers/de-men-phieu-luu-ky.svg";
   if (book) {
     document.getElementById("bf-category").value = book.category_id;
@@ -174,19 +257,13 @@ function openBookModal(book = null) {
   document.getElementById("bf-weight").value = book ? String(book.weight_grams) : "320";
   document.getElementById("bf-orig-price").value = book ? String(book.original_price) : "120000";
   document.getElementById("bf-sale-price").value = book ? String(book.sale_price) : "96000";
-  document.getElementById("bf-stock").value = book ? String(book.stock_quantity) : "25";
+  document.getElementById("bf-threshold").value = book && book.low_stock_threshold != null ? String(book.low_stock_threshold) : "5";
   document.getElementById("bf-featured").checked = book ? Boolean(book.is_featured) : false;
-  document.getElementById("bf-active").checked = book ? Boolean(book.is_active) : true;
   document.getElementById("bf-desc").value = book ? book.description || "" : "";
-
-  if (isEdit) {
-    document.getElementById("bf-stock-wrap").classList.add("hidden");
-    document.getElementById("bf-active-wrap").classList.remove("hidden");
-  } else {
-    document.getElementById("bf-stock-wrap").classList.remove("hidden");
-    document.getElementById("bf-active-wrap").classList.add("hidden");
-  }
-
+  picked.authors = book && book._authors ? book._authors.map((a) => a.id) : [];
+  picked.translators = book && book._translators ? book._translators.map((a) => a.id) : [];
+  renderPicked("authors");
+  renderPicked("translators");
   document.getElementById("book-modal").classList.remove("hidden");
 }
 
@@ -463,22 +540,28 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-open-add-book").addEventListener("click", () => openBookModal(null));
 
-  document.getElementById("btn-open-cat-modal").addEventListener("click", () => {
-    document.getElementById("meta-kind").value = "category";
-    document.getElementById("meta-modal-title").textContent = "Thêm thể loại sách mới";
-    document.getElementById("meta-extra-label").textContent = "Mô tả ngắn";
+  const openMeta = (kind, title, extraLabel, extraValue) => {
+    document.getElementById("meta-kind").value = kind;
+    document.getElementById("meta-modal-title").textContent = title;
+    document.getElementById("meta-extra-label").textContent = extraLabel;
     document.getElementById("meta-name").value = "";
-    document.getElementById("meta-extra").value = "";
+    document.getElementById("meta-extra").value = extraValue;
     document.getElementById("meta-modal").classList.remove("hidden");
-  });
-
-  document.getElementById("btn-open-pub-modal").addEventListener("click", () => {
-    document.getElementById("meta-kind").value = "publisher";
-    document.getElementById("meta-modal-title").textContent = "Thêm Nhà xuất bản mới";
-    document.getElementById("meta-extra-label").textContent = "Quốc gia";
-    document.getElementById("meta-name").value = "";
-    document.getElementById("meta-extra").value = "Việt Nam";
-    document.getElementById("meta-modal").classList.remove("hidden");
+  };
+  document.getElementById("btn-open-cat-modal").addEventListener("click", () => openMeta("categories", "Thêm thể loại sách mới", "Mô tả ngắn", ""));
+  document.getElementById("btn-open-pub-modal").addEventListener("click", () => openMeta("publishers", "Thêm Nhà xuất bản mới", "Quốc gia", "Việt Nam"));
+  document.getElementById("btn-open-author-modal").addEventListener("click", () =>
+    openMeta("authors", "Thêm tác giả / người dịch", "Ghi chú phân biệt (khi trùng tên, tùy chọn)", "")
+  );
+  document.getElementById("btn-low-stock").addEventListener("click", async () => {
+    const items = await loadLowStock();
+    document.getElementById("ledger-title").textContent = "Sách sắp hết / hết hàng (đang bán)";
+    document.getElementById("ledger-body").innerHTML = items.length
+      ? `<table class="w-full text-left"><thead><tr class="border-b bg-gray-50 uppercase text-gray-500"><th class="p-2">Sách</th><th class="p-2">ISBN</th><th class="p-2 text-right">Có thể bán</th><th class="p-2 text-right">Ngưỡng</th></tr></thead><tbody class="divide-y">${items
+          .map((b) => `<tr><td class="p-2">${escapeHtml(b.title)} ${b.out_of_stock ? '<span class="ml-1 px-2 rounded-full bg-rose-100 text-rose-700 font-bold">Hết hàng</span>' : ""}</td><td class="p-2 font-mono">${escapeHtml(b.isbn13)}</td><td class="p-2 text-right">${b.available}</td><td class="p-2 text-right">${b.low_stock_threshold}</td></tr>`)
+          .join("")}</tbody></table>`
+      : `<div class="text-gray-500">Không có sách nào dưới ngưỡng.</div>`;
+    document.getElementById("ledger-modal").classList.remove("hidden");
   });
 
   document.getElementById("meta-form").addEventListener("submit", async (e) => {
@@ -486,20 +569,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     const kind = document.getElementById("meta-kind").value;
     const name = document.getElementById("meta-name").value.trim();
     const extra = document.getElementById("meta-extra").value.trim();
+    const body =
+      kind === "categories"
+        ? { name, description: extra || null }
+        : kind === "publishers"
+          ? { name, country: extra || "Việt Nam" }
+          : { display_name: name, disambiguation: extra || null };
     try {
-      if (kind === "category") {
-        await apiFetch("/api/v1/categories", {
-          method: "POST",
-          body: JSON.stringify({ name, description: extra || null }),
-        });
-        showToast("Đã thêm thể loại mới");
-      } else {
-        await apiFetch("/api/v1/publishers", {
-          method: "POST",
-          body: JSON.stringify({ name, country: extra || "Việt Nam" }),
-        });
-        showToast("Đã thêm Nhà xuất bản mới");
-      }
+      await apiFetch(`/api/v1/admin/${kind}`, { method: "POST", body: JSON.stringify(body) });
+      showToast("Đã thêm vào danh mục");
       document.getElementById("meta-modal").classList.add("hidden");
       await loadMetaLists();
     } catch (err) {
@@ -507,13 +585,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  document.getElementById("bf-author-add").addEventListener("click", () => {
+    const id = document.getElementById("bf-author-pick").value;
+    if (id && !picked.authors.includes(id) && picked.authors.length < 10) picked.authors.push(id);
+    renderPicked("authors");
+  });
+  document.getElementById("bf-translator-add").addEventListener("click", () => {
+    const id = document.getElementById("bf-translator-pick").value;
+    if (id && !picked.translators.includes(id) && picked.translators.length < 5) picked.translators.push(id);
+    renderPicked("translators");
+  });
+
   document.getElementById("book-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = document.getElementById("bf-id").value;
-    const basePayload = {
+    if (picked.authors.length === 0) {
+      showToast("Cần ít nhất một tác giả", "error");
+      return;
+    }
+    const payload = {
       isbn: document.getElementById("bf-isbn").value.trim(),
       title: document.getElementById("bf-title").value.trim(),
-      author: document.getElementById("bf-author").value.trim(),
+      author_ids: picked.authors,
+      translator_ids: picked.translators,
       category_id: document.getElementById("bf-category").value,
       publisher_id: document.getElementById("bf-publisher").value,
       publish_year: Number(document.getElementById("bf-year").value),
@@ -521,30 +615,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       weight_grams: Number(document.getElementById("bf-weight").value),
       original_price: Number(document.getElementById("bf-orig-price").value),
       sale_price: Number(document.getElementById("bf-sale-price").value),
+      low_stock_threshold: Number(document.getElementById("bf-threshold").value),
       cover_url: document.getElementById("bf-cover").value.trim(),
       description: document.getElementById("bf-desc").value.trim() || null,
       is_featured: document.getElementById("bf-featured").checked,
     };
-
     try {
       if (id) {
-        await apiFetch(`/api/v1/books/${encodeURIComponent(id)}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            ...basePayload,
-            is_active: document.getElementById("bf-active").checked,
-          }),
-        });
+        await apiFetch(`/api/v1/admin/books/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) });
         showToast("Đã cập nhật thông tin sách");
       } else {
-        await apiFetch("/api/v1/books", {
-          method: "POST",
-          body: JSON.stringify({
-            ...basePayload,
-            stock_quantity: Number(document.getElementById("bf-stock").value),
-          }),
-        });
-        showToast("Đã thêm đầu sách mới");
+        await apiFetch("/api/v1/admin/books", { method: "POST", body: JSON.stringify(payload) });
+        showToast("Đã thêm đầu sách mới (tồn 0 — nhập kho qua nút Kho)");
       }
       document.getElementById("book-modal").classList.add("hidden");
       loadAdminBooks();
@@ -553,28 +635,37 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  document.querySelectorAll('input[name="inv_mode"]').forEach((r) => r.addEventListener("change", syncInvMode));
+  document.getElementById("inv-show-ledger").addEventListener("click", () => {
+    const id = document.getElementById("inv-book-id").value;
+    showLedger(id, document.getElementById("inv-book-title").textContent).catch((err) => showToast(err.message, "error"));
+  });
+
   document.getElementById("inv-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const bookId = document.getElementById("inv-book-id").value;
     const mode = document.querySelector('input[name="inv_mode"]:checked').value;
     const value = Number(document.getElementById("inv-value").value);
-    const reason = document.getElementById("inv-reason").value.trim() || null;
-
-    const payload =
-      mode === "set"
-        ? { stock_quantity: Math.max(0, value), reason }
-        : { delta: value, reason };
-
+    const note = document.getElementById("inv-note").value.trim();
+    let url;
+    let payload;
+    if (mode === "receipt") {
+      url = "/api/v1/admin/inventory/receipts";
+      payload = { book_id: bookId, quantity: value, document_no: document.getElementById("inv-doc").value.trim(), note: note || null };
+    } else if (mode === "adjust") {
+      url = "/api/v1/admin/inventory/adjustments";
+      payload = { book_id: bookId, change: value, reason_code: document.getElementById("inv-reason").value, note };
+    } else {
+      url = "/api/v1/admin/inventory/stocktakes";
+      payload = { book_id: bookId, counted_on_hand: value, note };
+    }
     try {
-      await apiFetch(`/api/v1/books/${encodeURIComponent(bookId)}/inventory`, {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      });
+      const res = await apiFetch(url, { method: "POST", body: JSON.stringify(payload) });
       document.getElementById("inv-modal").classList.add("hidden");
-      showToast("Đã cập nhật tồn kho");
+      showToast(mode === "stocktake" ? `Kiểm kê: chênh lệch ${res.difference}` : "Đã ghi sổ kho");
       loadAdminBooks();
     } catch (err) {
-      showToast(err.message || "Không thể điều chỉnh tồn kho", "error");
+      showToast(err.message || "Không thể ghi sổ kho", "error");
     }
   });
 

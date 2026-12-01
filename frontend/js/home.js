@@ -17,6 +17,7 @@ const state = {
   min_price: params.get("min_price") || "",
   max_price: params.get("max_price") || "",
   featured: params.get("featured") === "true",
+  in_stock: params.get("in_stock") === "true",
   sort: params.get("sort") || "newest",
   page: Math.max(1, Number(params.get("page") || 1)),
   page_size: 12,
@@ -33,6 +34,8 @@ function syncInputsFromState() {
   document.getElementById("filter-max-price").value = state.max_price;
   document.getElementById("filter-featured").checked = state.featured;
   document.getElementById("filter-sort").value = state.sort;
+  const inStockBox = document.getElementById("filter-in-stock");
+  if (inStockBox) inStockBox.checked = state.in_stock;
   const headerSearch = document.getElementById("header-search-input");
   if (headerSearch) headerSearch.value = state.q;
 }
@@ -181,7 +184,7 @@ async function loadFeaturedBooks() {
   const section = document.getElementById("featured-section");
   if (!grid || !section) return;
   try {
-    const data = await apiFetch("/api/v1/books?featured=true&page=1&page_size=6");
+    const data = await apiFetch("/api/v1/books?featured=true&page=1&size=6");
     if (!data.items || data.items.length === 0) {
       section.classList.add("hidden");
       return;
@@ -206,6 +209,7 @@ async function loadBooks() {
   if (state.min_price !== "") qs.set("min_price", state.min_price);
   if (state.max_price !== "") qs.set("max_price", state.max_price);
   if (state.featured) qs.set("featured", "true");
+  if (state.in_stock) qs.set("in_stock", "true");
   qs.set("sort", state.sort);
   qs.set("page", String(state.page));
   qs.set("page_size", String(state.page_size));
@@ -214,10 +218,23 @@ async function loadBooks() {
   displayUrl.search = qs.toString();
   window.history.replaceState({}, "", displayUrl.toString());
 
+  // API names (API_SPECIFICATION 2.2); the page keeps its own names in the address bar
+  const api = new URLSearchParams();
+  if (state.q) api.set("q", state.q);
+  if (state.category_id) api.set("category", state.category_id);
+  if (state.publisher_id) api.set("publisher", state.publisher_id);
+  if (state.min_price !== "") api.set("price_min", state.min_price);
+  if (state.max_price !== "") api.set("price_max", state.max_price);
+  if (state.featured) api.set("featured", "true");
+  if (state.in_stock) api.set("in_stock", "true");
+  api.set("sort", state.sort);
+  api.set("page", String(state.page));
+  api.set("size", String(state.page_size));
+
   renderActiveFilters();
 
   try {
-    const data = await apiFetch(`/api/v1/books?${qs.toString()}`);
+    const data = await apiFetch(`/api/v1/books?${api.toString()}`);
     countEl.textContent = `Hiển thị ${data.items.length} / ${data.total} tựa sách`;
     if (!data.items || data.items.length === 0) {
       grid.innerHTML = `
@@ -282,6 +299,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.min_price = document.getElementById("filter-min-price").value.trim();
     state.max_price = document.getElementById("filter-max-price").value.trim();
     state.featured = document.getElementById("filter-featured").checked;
+    state.in_stock = document.getElementById("filter-in-stock").checked;
     state.page = 1;
     syncInputsFromState();
     renderCategoryPills();

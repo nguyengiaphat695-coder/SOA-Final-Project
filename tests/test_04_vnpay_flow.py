@@ -102,7 +102,7 @@ def test_vnpay_failed_callback_cancels_order_and_releases_stock(
     order = vnpay_order_factory(cust_headers, book["id"], 2, shipping_address_hcm)
 
     book_mid = http_client.get(f"/api/v1/books/{book['id']}").json()
-    assert book_mid["stock_quantity"] == 3
+    assert book_mid["available"] == 3
 
     fail_params = vnpay_callback_builder(order["payment_url"], "24", "02")
     ipn_fail = http_client.get("/api/v1/payments/vnpay/ipn", params=fail_params)
@@ -114,4 +114,4 @@ def test_vnpay_failed_callback_cancels_order_and_releases_stock(
     assert ord_final["payment_status"] == "FAILED"
 
     book_final = http_client.get(f"/api/v1/books/{book['id']}").json()
-    assert book_final["stock_quantity"] == 5
+    assert book_final["available"] == 5

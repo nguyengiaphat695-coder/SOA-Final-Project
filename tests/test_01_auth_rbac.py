@@ -60,7 +60,8 @@ def test_register_duplicate_login_wrong_password_and_rbac(http_client: httpx.Cli
     assert http_client.get("/api/v1/orders/admin/all", headers=cust_headers).status_code == 403
     assert http_client.get("/api/v1/shipments/admin/all", headers=cust_headers).status_code == 403
     assert http_client.get("/api/v1/payments/admin/all", headers=cust_headers).status_code == 403
-    assert http_client.post("/api/v1/categories", headers=cust_headers, json={"name": "Cam"}).status_code == 403
+    # P6-03: catalogue management moved to /api/v1/admin/{collection} (API_SPECIFICATION 2.2)
+    assert http_client.post("/api/v1/admin/categories", headers=cust_headers, json={"name": "Cam"}).status_code == 403
 
     assert http_client.get("/api/v1/orders/admin/all", headers=admin_headers).status_code == 200
 

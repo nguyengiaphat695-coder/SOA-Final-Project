@@ -1,6 +1,10 @@
 import uuid
 import httpx
 
+# P6-03: rewritten against API_SPECIFICATION 2.2 (the baseline used page_size/category_id/min_price, POST /api/v1/books
+# with a free-text author and stock, and PATCH /books/{id}/inventory without document or reason code — all replaced by
+# approved rules BR-CAT-02/05/15, BR-INV-03/04/05). The old evidence is kept in the P6-03 report.
+
 
 def test_public_catalog_list_search_and_filters(http_client: httpx.Client) -> None:
     cats = http_client.get("/api/v1/categories")
@@ -8,23 +12,23 @@ def test_public_catalog_list_search_and_filters(http_client: httpx.Client) -> No
     assert cats.status_code == 200 and len(cats.json()) >= 5
     assert pubs.status_code == 200 and len(pubs.json()) >= 5
 
-    all_books = http_client.get("/api/v1/books", params={"page": 1, "page_size": 20})
+    all_books = http_client.get("/api/v1/books", params={"page": 1, "size": 20})
     assert all_books.status_code == 200
     body = all_books.json()
-    assert body["total"] >= 60
+    assert body["total"] >= 20
     sample = body["items"][0]
 
-    search_res = http_client.get("/api/v1/books", params={"q": sample["isbn"]})
+    search_res = http_client.get("/api/v1/books", params={"q": sample["isbn13"]})
     assert search_res.status_code == 200
     assert any(b["id"] == sample["id"] for b in search_res.json()["items"])
 
     filter_res = http_client.get(
         "/api/v1/books",
         params={
-            "category_id": sample["category_id"],
-            "publisher_id": sample["publisher_id"],
-            "min_price": 1000,
-            "max_price": 2000000,
+            "category": sample["category"]["id"],
+            "publisher": sample["publisher"]["id"],
+            "price_min": 1000,
+            "price_max": 2000000,
             "sort": "price_asc",
         },
     )
@@ -33,47 +37,15 @@ def test_public_catalog_list_search_and_filters(http_client: httpx.Client) -> No
     assert prices == sorted(prices)
 
 
-def test_admin_create_book_and_adjust_inventory(http_client: httpx.Client, admin_headers: dict[str, str], catalog_refs: tuple[str, str]) -> None:
-    cat_id, pub_id = catalog_refs
-    tag = uuid.uuid4().hex[:6].upper()
-    isbn = f"978604{uuid.uuid4().int % 10000000:07d}"
+def test_admin_create_book_and_inventory_movements(http_client: httpx.Client, admin_headers: dict[str, str], book_factory) -> None:
+    book = book_factory(stock_quantity=15)
+    detail = http_client.get(f"/api/v1/books/{book['id']}").json()
+    assert detail["available"] == 15
 
-    created = http_client.post(
-        "/api/v1/books",
-        headers=admin_headers,
-        json={
-            "isbn": isbn,
-            "title": f"Kien Truc Microservices {tag}",
-            "author": "TS. Pham Huynh",
-            "category_id": cat_id,
-            "publisher_id": pub_id,
-            "publish_year": 2026,
-            "pages": 320,
-            "weight_grams": 450,
-            "original_price": 250000,
-            "sale_price": 199000,
-            "stock_quantity": 15,
-            "cover_url": "/assets/covers/clean-code.svg",
-            "description": "Tai lieu thiet ke he thong phan tan",
-            "is_featured": True,
-        },
-    )
-    assert created.status_code == 201
-    book = created.json()
-    assert book["stock_quantity"] == 15
+    inc = http_client.post("/api/v1/admin/inventory/receipts", headers=admin_headers,
+                           json={"book_id": book["id"], "quantity": 5, "document_no": f"PN-{uuid.uuid4().hex[:6]}"})
+    assert inc.status_code == 201 and inc.json()["available_after"] == 20
 
-    inc = http_client.patch(
-        f"/api/v1/books/{book['id']}/inventory",
-        headers=admin_headers,
-        json={"delta": 5, "reason": "NHAP_KHO_BO_SUNG"},
-    )
-    assert inc.status_code == 200
-    assert inc.json()["stock_quantity"] == 20
-
-    exact = http_client.patch(
-        f"/api/v1/books/{book['id']}/inventory",
-        headers=admin_headers,
-        json={"stock_quantity": 12, "reason": "KIEM_KE"},
-    )
-    assert exact.status_code == 200
-    assert exact.json()["stock_quantity"] == 12
+    take = http_client.post("/api/v1/admin/inventory/stocktakes", headers=admin_headers,
+                            json={"book_id": book["id"], "counted_on_hand": 12, "note": "Kiem ke cuoi ngay"})
+    assert take.status_code == 201 and take.json()["difference"] == -8 and take.json()["available_after"] == 12

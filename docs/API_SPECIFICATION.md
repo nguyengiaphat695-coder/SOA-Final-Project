@@ -54,7 +54,7 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 | `POST` | `/api/v1/users/me/addresses/{address_id}/default` | Khách hàng (JWT) | UC06 | Đặt địa chỉ mặc định | — | 200 | 403, 404 | — | Trình duyệt |
 | `POST` | `/internal/users/{user_id}/checkout-profile` | Nội bộ (token nội bộ) | UC10, UC11 | Hồ sơ checkout: tài khoản còn hoạt động, email đã xác minh, ảnh chụp địa chỉ **thuộc chính user_id** | address_id | 200 {user_id, is_active, email_verified, email, full_name, address{address_id, recipient_name, recipient_phone, province, ward, street_address, legacy_district, address_version}} | 404 USER_NOT_FOUND, 422 ADDRESS_NOT_FOUND (không có, đã xóa hoặc thuộc người khác) | Chỉ đọc | Order (xem trước, Saga bước 0) |
 
-### 2.2. Catalog & Inventory Service (`catalog-service`, 31 endpoint)
+### 2.2. Catalog & Inventory Service (`catalog-service`, 32 endpoint)
 
 | Method | Path | Quyền | UC | Mô tả | Request | Response | Lỗi | Idempotency | Bên gọi |
 |---|---|---|---|---|---|---|---|---|---|
@@ -71,6 +71,7 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 | `POST` | `/api/v1/admin/books` | Admin (JWT, role admin) | UC17 | Thêm sách (ISBN chuẩn hóa, tác giả theo thứ tự) | isbn, title, author_ids[], translator_ids[], category_id, publisher_id, …, original_price, sale_price | 201 | 409 ISBN_EXISTS, 422 ISBN_INVALID | — | Trình duyệt |
 | `PUT` | `/api/v1/admin/books/{book_id}` | Admin (JWT, role admin) | UC17 | Sửa thông tin, giá (không sửa tồn) | như trên | 200 | 422, 404 | — | Trình duyệt |
 | `PATCH` | `/api/v1/admin/books/{book_id}/status` | Admin (JWT, role admin) | UC17 | Ngừng/mở bán; nổi bật | is_active, is_featured | 200 | — | — | Trình duyệt |
+| `GET` | `/api/v1/admin/authors` | Admin (JWT, role admin) | UC17 | Danh sách tác giả/người dịch để chọn khi thêm/sửa sách (hiện `disambiguation` vì người trùng tên là bản ghi khác nhau). Bổ sung ở P6-03, Architect chấp thuận 01/12/2026 | q | 200 [{id, display_name, disambiguation, books}] | — | — | Trình duyệt |
 | `POST` | `/api/v1/admin/{collection}` | Admin (JWT, role admin) | UC17 | Thêm thể loại / NXB / tác giả (collection ∈ categories, publishers, authors) | name, … | 201 | 409 NAME_EXISTS (thể loại, NXB) | — | Trình duyệt |
 | `PUT` | `/api/v1/admin/{collection}/{id}` | Admin (JWT, role admin) | UC17 | Sửa thể loại / NXB / tác giả | name, … | 200 | 409 | — | Trình duyệt |
 | `DELETE` | `/api/v1/admin/{collection}/{id}` | Admin (JWT, role admin) | UC17 | Xóa khi không còn sách tham chiếu | — | 204 | 409 IN_USE | — | Trình duyệt |

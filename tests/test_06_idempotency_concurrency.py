@@ -23,7 +23,7 @@ def test_order_idempotency_replay_and_conflict(
     )
     assert first.status_code == 201
     first_body = first.json()
-    assert http_client.get(f"/api/v1/books/{book['id']}").json()["stock_quantity"] == 3
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 3
 
     replay = http_client.post(
         "/api/v1/orders",
@@ -33,7 +33,7 @@ def test_order_idempotency_replay_and_conflict(
     assert replay.status_code == 200
     assert replay.json()["id"] == first_body["id"]
     assert replay.json()["order_code"] == first_body["order_code"]
-    assert http_client.get(f"/api/v1/books/{book['id']}").json()["stock_quantity"] == 3
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 3
 
     conflict = http_client.post(
         "/api/v1/orders",
@@ -91,4 +91,4 @@ def test_concurrent_last_stock_checkout_prevents_oversell(
     assert conflict_count == workers - 1, f"Cac don con lai phai tra ve 409, nhan duoc: {results}"
 
     final_book = http_client.get(f"/api/v1/books/{book['id']}").json()
-    assert final_book["stock_quantity"] == 0
+    assert final_book["available"] == 0

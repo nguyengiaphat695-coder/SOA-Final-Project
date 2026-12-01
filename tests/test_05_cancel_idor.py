@@ -19,7 +19,7 @@ def test_customer_cancel_cod_confirmed_releases_stock(
     )
     assert created.status_code == 201
     order = created.json()
-    assert http_client.get(f"/api/v1/books/{book['id']}").json()["stock_quantity"] == 4
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 4
 
     cancelled = http_client.post(
         f"/api/v1/orders/{order['id']}/cancel",
@@ -30,7 +30,7 @@ def test_customer_cancel_cod_confirmed_releases_stock(
     assert cancelled.json()["status"] == "CANCELLED"
     assert cancelled.json()["payment_status"] == "CANCELLED"
 
-    assert http_client.get(f"/api/v1/books/{book['id']}").json()["stock_quantity"] == 6
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 6
     assert http_client.get(f"/api/v1/shipments/order/{order['id']}", headers=cust_a).json()["status"] == "CANCELLED"
     assert http_client.get(f"/api/v1/payments/order/{order['id']}", headers=cust_a).json()["status"] == "CANCELLED"
 

@@ -49,7 +49,7 @@ def test_cart_shipping_and_cod_full_delivery_lifecycle(
 
     book_after = http_client.get(f"/api/v1/books/{book['id']}")
     assert book_after.status_code == 200
-    assert book_after.json()["stock_quantity"] == 8
+    assert book_after.json()["available"] == 8
 
     ship_res = http_client.get(f"/api/v1/shipments/order/{order['id']}", headers=cust_headers)
     assert ship_res.status_code == 200
