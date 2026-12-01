@@ -1,0 +1,4 @@
+# Database migration tooling (P6-00). Runs on the operator's machine or a one-off container; not in service images yet.
+alembic==1.14.0
+SQLAlchemy==2.0.36
+psycopg[binary]==3.2.3

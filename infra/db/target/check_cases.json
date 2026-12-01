@@ -1,0 +1,376 @@
+[
+ {
+  "check": "ck_inv_adjust_reason",
+  "params": {
+   "movement_type": "ADJUSTMENT",
+   "reason_code": null,
+   "note": "kiểm kê"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_inv_adjust_reason",
+  "params": {
+   "movement_type": "ADJUSTMENT",
+   "reason_code": "FOO",
+   "note": "x"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_inv_adjust_reason",
+  "params": {
+   "movement_type": "ADJUSTMENT",
+   "reason_code": "STOCKTAKE",
+   "note": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_inv_adjust_reason",
+  "params": {
+   "movement_type": "ADJUSTMENT",
+   "reason_code": "STOCKTAKE",
+   "note": "đếm lại"
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_inv_adjust_reason",
+  "params": {
+   "movement_type": "RECEIPT",
+   "reason_code": "DAMAGED",
+   "note": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_inv_adjust_reason",
+  "params": {
+   "movement_type": "RECEIPT",
+   "reason_code": null,
+   "note": null
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_orders_total",
+  "params": {
+   "subtotal": 100000,
+   "discount_amount": 0,
+   "shipping_fee": null,
+   "total_amount": 100000
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orders_total",
+  "params": {
+   "subtotal": 100000,
+   "discount_amount": 10000,
+   "shipping_fee": 20000,
+   "total_amount": 110000
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_orders_total",
+  "params": {
+   "subtotal": 100000,
+   "discount_amount": 100000,
+   "shipping_fee": 20000,
+   "total_amount": 20000
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orders_counted",
+  "params": {
+   "counted_attempt_id": "a",
+   "counted_attempt_amount": null,
+   "payment_method": "VNPAY",
+   "total_amount": 5000
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orders_counted",
+  "params": {
+   "counted_attempt_id": "a",
+   "counted_attempt_amount": 4000,
+   "payment_method": "VNPAY",
+   "total_amount": 5000
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orders_counted",
+  "params": {
+   "counted_attempt_id": "a",
+   "counted_attempt_amount": 5000,
+   "payment_method": "COD",
+   "total_amount": 5000
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orders_counted",
+  "params": {
+   "counted_attempt_id": "a",
+   "counted_attempt_amount": 5000,
+   "payment_method": "VNPAY",
+   "total_amount": 5000
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_orders_counted",
+  "params": {
+   "counted_attempt_id": null,
+   "counted_attempt_amount": null,
+   "payment_method": "VNPAY",
+   "total_amount": null
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_orders_cancel",
+  "params": {
+   "status": "CANCELLED",
+   "cancel_reason_code": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orders_cancel",
+  "params": {
+   "status": "CANCELLED",
+   "cancel_reason_code": "LEGACY_UNKNOWN"
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_orders_cancel",
+  "params": {
+   "status": "CANCELLED",
+   "cancel_reason_code": "WHATEVER"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_vouchers_min_amount",
+  "params": {
+   "min_order_amount": -1
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_attempt",
+  "params": {
+   "status": "OUT_FOR_DELIVERY",
+   "delivery_attempt_no": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_attempt",
+  "params": {
+   "status": "DELIVERY_FAILED",
+   "delivery_attempt_no": 4
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_attempt",
+  "params": {
+   "status": "IN_TRANSIT",
+   "delivery_attempt_no": 1
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_attempt",
+  "params": {
+   "status": "OUT_FOR_DELIVERY",
+   "delivery_attempt_no": 2
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_tracking_failed",
+  "params": {
+   "status": "DELIVERY_FAILED",
+   "failure_reason": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_failed",
+  "params": {
+   "status": "DELIVERED",
+   "failure_reason": "ABSENT"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_failed",
+  "params": {
+   "status": "DELIVERY_FAILED",
+   "failure_reason": "REFUSED"
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_tracking_actor",
+  "params": {
+   "actor_type": "ADMIN",
+   "actor_id": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_tracking_status",
+  "params": {
+   "status": "LOST"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_resv_items_return",
+  "params": {
+   "quantity": 3,
+   "return_restock_qty": 2,
+   "return_write_off_qty": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_resv_items_return",
+  "params": {
+   "quantity": 3,
+   "return_restock_qty": 3,
+   "return_write_off_qty": 1
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_resv_items_return",
+  "params": {
+   "quantity": 3,
+   "return_restock_qty": 2,
+   "return_write_off_qty": 1
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_order_items_return",
+  "params": {
+   "quantity": 3,
+   "return_restock_qty": null,
+   "return_write_off_qty": 1
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_cod_amount",
+  "params": {
+   "is_tombstone": 0,
+   "amount": null,
+   "order_code": "BS1",
+   "user_id": "u"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_cod_amount",
+  "params": {
+   "is_tombstone": 0,
+   "amount": 5000,
+   "order_code": "BS1",
+   "user_id": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_cod_amount",
+  "params": {
+   "is_tombstone": 1,
+   "amount": null,
+   "order_code": null,
+   "user_id": null
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_outbox_lease",
+  "params": {
+   "claim_token": "c",
+   "locked_until": null,
+   "status": "PENDING"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_outbox_lease",
+  "params": {
+   "claim_token": "c",
+   "locked_until": "2026-01-01",
+   "status": "DISPATCHED"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_outbox_lease",
+  "params": {
+   "claim_token": "c",
+   "locked_until": "2026-01-01",
+   "status": "PENDING"
+  },
+  "expect_accept": true
+ },
+ {
+  "check": "ck_outbox_completed",
+  "params": {
+   "status": "SKIPPED",
+   "completed_at": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_orr_status",
+  "params": {
+   "status": "COMPLETED",
+   "completed_at": null
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_shipments_data",
+  "params": {
+   "is_tombstone": 0,
+   "tracking_code": "T",
+   "recipient_name": "A",
+   "recipient_phone": "0912345678",
+   "province": "P",
+   "full_address": "F",
+   "shipping_fee": null,
+   "order_code": "BS1"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_ntf_secret_link",
+  "params": {
+   "secret_link": "https://x/reset?t=..",
+   "status": "SENT"
+  },
+  "expect_accept": false
+ },
+ {
+  "check": "ck_books_isbn13",
+  "params": {
+   "isbn13": "9786041145672"
+  },
+  "expect_accept": null
+ }
+]

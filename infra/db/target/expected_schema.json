@@ -1,0 +1,2868 @@
+{
+ "summary": {
+  "tables": 34,
+  "checks": 123,
+  "check_names_distinct": 113,
+  "foreign_keys_physical": 27
+ },
+ "databases": {
+  "auth_db": {
+   "tables": {
+    "users": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "email": {
+       "type": "VARCHAR(150)",
+       "not_null": true,
+       "default": ""
+      },
+      "password_hash": {
+       "type": "VARCHAR(255)",
+       "not_null": true,
+       "default": ""
+      },
+      "full_name": {
+       "type": "VARCHAR(120)",
+       "not_null": true,
+       "default": ""
+      },
+      "phone": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "role": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": "'customer'"
+      },
+      "is_active": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "true"
+      },
+      "email_verified_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "password_changed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_users_email"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_users_email_lower",
+      "ck_users_phone",
+      "ck_users_role"
+     ],
+     "indexes": [],
+     "triggers": []
+    },
+    "addresses": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "recipient_name": {
+       "type": "VARCHAR(120)",
+       "not_null": true,
+       "default": ""
+      },
+      "recipient_phone": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "province": {
+       "type": "VARCHAR(100)",
+       "not_null": true,
+       "default": ""
+      },
+      "ward": {
+       "type": "VARCHAR(100)",
+       "not_null": true,
+       "default": ""
+      },
+      "street_address": {
+       "type": "VARCHAR(255)",
+       "not_null": true,
+       "default": ""
+      },
+      "legacy_district": {
+       "type": "VARCHAR(100)",
+       "not_null": false,
+       "default": ""
+      },
+      "is_default": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "false"
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [
+      "uq_addresses_one_default"
+     ],
+     "foreign_keys": [
+      "fk_addresses_user_id"
+     ],
+     "checks": [
+      "ck_addresses_phone"
+     ],
+     "indexes": [
+      "ix_addresses_user"
+     ],
+     "triggers": []
+    },
+    "account_tokens": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "purpose": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "token_hash": {
+       "type": "CHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "expires_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "used_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "superseded_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_account_tokens_token_hash"
+     ],
+     "unique_indexes": [
+      "uq_tokens_one_active"
+     ],
+     "foreign_keys": [
+      "fk_account_tokens_user_id"
+     ],
+     "checks": [
+      "ck_tokens_expiry",
+      "ck_tokens_purpose"
+     ],
+     "indexes": [
+      "ix_tokens_rate"
+     ],
+     "triggers": []
+    },
+    "refresh_sessions": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "token_hash": {
+       "type": "CHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "previous_session_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "expires_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "revoked_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "revoke_reason": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_refresh_sessions_previous_session_id",
+      "uq_refresh_sessions_token_hash"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_refresh_sessions_previous_session_id",
+      "fk_refresh_sessions_user_id"
+     ],
+     "checks": [
+      "ck_sessions_reason",
+      "ck_sessions_revoked"
+     ],
+     "indexes": [
+      "ix_sessions_active_user"
+     ],
+     "triggers": []
+    },
+    "login_attempts": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "email_hash": {
+       "type": "CHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "ip_hash": {
+       "type": "CHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "succeeded": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": ""
+      },
+      "attempted_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [],
+     "indexes": [
+      "ix_login_attempts_lookup"
+     ],
+     "triggers": []
+    },
+    "outbox_events": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "event_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "aggregate_type": {
+       "type": "VARCHAR(30)",
+       "not_null": true,
+       "default": ""
+      },
+      "aggregate_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "aggregate_seq": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "event_type": {
+       "type": "VARCHAR(60)",
+       "not_null": true,
+       "default": ""
+      },
+      "destination": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "payload": {
+       "type": "JSONB",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(12)",
+       "not_null": true,
+       "default": "'PENDING'"
+      },
+      "claim_token": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "locked_until": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "attempts": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "next_attempt_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "last_error": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "completed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_outbox_aggregate_seq",
+      "uq_outbox_events_event_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_outbox_attempts",
+      "ck_outbox_completed",
+      "ck_outbox_lease",
+      "ck_outbox_seq",
+      "ck_outbox_status"
+     ],
+     "indexes": [
+      "ix_outbox_pending_aggregate",
+      "ix_outbox_pending_due"
+     ],
+     "triggers": []
+    }
+   },
+   "functions": []
+  },
+  "catalog_db": {
+   "tables": {
+    "categories": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "name": {
+       "type": "VARCHAR(100)",
+       "not_null": true,
+       "default": ""
+      },
+      "slug": {
+       "type": "VARCHAR(120)",
+       "not_null": true,
+       "default": ""
+      },
+      "description": {
+       "type": "TEXT",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_categories_slug"
+     ],
+     "unique_indexes": [
+      "uq_categories_name_ci"
+     ],
+     "foreign_keys": [],
+     "checks": [],
+     "indexes": [],
+     "triggers": []
+    },
+    "publishers": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "name": {
+       "type": "VARCHAR(150)",
+       "not_null": true,
+       "default": ""
+      },
+      "slug": {
+       "type": "VARCHAR(160)",
+       "not_null": true,
+       "default": ""
+      },
+      "country": {
+       "type": "VARCHAR(80)",
+       "not_null": true,
+       "default": "'Việt Nam'"
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_publishers_slug"
+     ],
+     "unique_indexes": [
+      "uq_publishers_name_ci"
+     ],
+     "foreign_keys": [],
+     "checks": [],
+     "indexes": [],
+     "triggers": []
+    },
+    "authors": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "display_name": {
+       "type": "VARCHAR(150)",
+       "not_null": true,
+       "default": ""
+      },
+      "search_name": {
+       "type": "VARCHAR(150)",
+       "not_null": true,
+       "default": ""
+      },
+      "disambiguation": {
+       "type": "VARCHAR(150)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [],
+     "indexes": [
+      "ix_authors_search_name"
+     ],
+     "triggers": []
+    },
+    "books": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "isbn13": {
+       "type": "CHAR(13)",
+       "not_null": true,
+       "default": ""
+      },
+      "title": {
+       "type": "VARCHAR(255)",
+       "not_null": true,
+       "default": ""
+      },
+      "slug": {
+       "type": "VARCHAR(300)",
+       "not_null": true,
+       "default": ""
+      },
+      "category_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "publisher_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "publish_year": {
+       "type": "SMALLINT",
+       "not_null": true,
+       "default": ""
+      },
+      "pages": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "weight_grams": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "300"
+      },
+      "original_price": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "sale_price": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "stock_quantity": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "low_stock_threshold": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "5"
+      },
+      "cover_url": {
+       "type": "VARCHAR(500)",
+       "not_null": true,
+       "default": ""
+      },
+      "description": {
+       "type": "TEXT",
+       "not_null": false,
+       "default": ""
+      },
+      "search_text": {
+       "type": "TEXT",
+       "not_null": true,
+       "default": "''"
+      },
+      "is_featured": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "false"
+      },
+      "is_active": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "true"
+      },
+      "rating_count": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "rating_sum": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_books_isbn13",
+      "uq_books_slug"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_books_category_id",
+      "fk_books_publisher_id"
+     ],
+     "checks": [
+      "ck_books_isbn13",
+      "ck_books_physical",
+      "ck_books_prices",
+      "ck_books_rating",
+      "ck_books_stock",
+      "ck_books_threshold"
+     ],
+     "indexes": [
+      "ix_books_category",
+      "ix_books_new",
+      "ix_books_price",
+      "ix_books_publisher"
+     ],
+     "triggers": []
+    },
+    "book_authors": {
+     "columns": {
+      "book_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "role": {
+       "type": "VARCHAR(12)",
+       "not_null": true,
+       "default": ""
+      },
+      "position": {
+       "type": "SMALLINT",
+       "not_null": true,
+       "default": ""
+      },
+      "author_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      }
+     },
+     "pk": [
+      "book_id",
+      "role",
+      "position"
+     ],
+     "unique_constraints": [
+      "uq_book_authors_person"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_book_authors_author_id",
+      "fk_book_authors_book_id"
+     ],
+     "checks": [
+      "ck_book_authors_position",
+      "ck_book_authors_role"
+     ],
+     "indexes": [],
+     "triggers": []
+    },
+    "reviews": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "book_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "reviewer_display_name": {
+       "type": "VARCHAR(60)",
+       "not_null": true,
+       "default": ""
+      },
+      "rating": {
+       "type": "SMALLINT",
+       "not_null": true,
+       "default": ""
+      },
+      "comment": {
+       "type": "VARCHAR(1000)",
+       "not_null": false,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": "'VISIBLE'"
+      },
+      "edited_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "deleted_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [
+      "uq_reviews_one_active"
+     ],
+     "foreign_keys": [
+      "fk_reviews_book_id"
+     ],
+     "checks": [
+      "ck_reviews_deleted",
+      "ck_reviews_rating",
+      "ck_reviews_status"
+     ],
+     "indexes": [
+      "ix_reviews_admin",
+      "ix_reviews_book_visible"
+     ],
+     "triggers": []
+    },
+    "review_moderations": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "review_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "action": {
+       "type": "VARCHAR(8)",
+       "not_null": true,
+       "default": ""
+      },
+      "reason": {
+       "type": "VARCHAR(255)",
+       "not_null": false,
+       "default": ""
+      },
+      "admin_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_review_moderations_review_id"
+     ],
+     "checks": [
+      "ck_moderations_action",
+      "ck_moderations_reason"
+     ],
+     "indexes": [],
+     "triggers": [
+      "trg_reject_modification"
+     ]
+    },
+    "inventory_logs": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "book_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "movement_type": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "quantity": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "available_change": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "available_before": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "available_after": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "reason_code": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "document_no": {
+       "type": "VARCHAR(50)",
+       "not_null": false,
+       "default": ""
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "note": {
+       "type": "VARCHAR(255)",
+       "not_null": false,
+       "default": ""
+      },
+      "actor_type": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "actor_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [
+      "uq_inv_once_per_order_line"
+     ],
+     "foreign_keys": [
+      "fk_inventory_logs_book_id"
+     ],
+     "checks": [
+      "ck_inv_actor",
+      "ck_inv_adjust_reason",
+      "ck_inv_balance",
+      "ck_inv_order_ref",
+      "ck_inv_quantity",
+      "ck_inv_receipt_doc",
+      "ck_inv_sign",
+      "ck_inv_type"
+     ],
+     "indexes": [
+      "ix_inv_book_time"
+     ],
+     "triggers": [
+      "trg_reject_modification"
+     ]
+    },
+    "stock_reservations": {
+     "columns": {
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "request_hash": {
+       "type": "CHAR(64)",
+       "not_null": false,
+       "default": ""
+      },
+      "is_tombstone": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "false"
+      },
+      "release_reason": {
+       "type": "VARCHAR(30)",
+       "not_null": false,
+       "default": ""
+      },
+      "held_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "released_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "consumed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "delivered_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "order_id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_resv_delivered",
+      "ck_resv_hash",
+      "ck_resv_status",
+      "ck_resv_times",
+      "ck_resv_tombstone"
+     ],
+     "indexes": [
+      "ix_resv_delivered"
+     ],
+     "triggers": [
+      "trg_reservation_no_reopen"
+     ]
+    },
+    "stock_reservation_items": {
+     "columns": {
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "book_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "quantity": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "unit_price": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "return_restock_qty": {
+       "type": "INTEGER",
+       "not_null": false,
+       "default": ""
+      },
+      "return_write_off_qty": {
+       "type": "INTEGER",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "order_id",
+      "book_id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_stock_reservation_items_book_id",
+      "fk_stock_reservation_items_order_id"
+     ],
+     "checks": [
+      "ck_resv_items_price",
+      "ck_resv_items_qty",
+      "ck_resv_items_return"
+     ],
+     "indexes": [],
+     "triggers": []
+    }
+   },
+   "functions": [
+    "is_valid_isbn13",
+    "reject_modification",
+    "reservation_no_reopen"
+   ]
+  },
+  "order_db": {
+   "tables": {
+    "orders": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "order_code": {
+       "type": "VARCHAR(32)",
+       "not_null": true,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "customer_email": {
+       "type": "VARCHAR(150)",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": "'CREATING'"
+      },
+      "payment_method": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "payment_status": {
+       "type": "VARCHAR(16)",
+       "not_null": true,
+       "default": "'UNPAID'"
+      },
+      "subtotal": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "discount_amount": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": "0"
+      },
+      "shipping_fee": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "total_amount": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "recipient_name": {
+       "type": "VARCHAR(120)",
+       "not_null": true,
+       "default": ""
+      },
+      "recipient_phone": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "province": {
+       "type": "VARCHAR(100)",
+       "not_null": true,
+       "default": ""
+      },
+      "ward": {
+       "type": "VARCHAR(100)",
+       "not_null": true,
+       "default": ""
+      },
+      "street_address": {
+       "type": "VARCHAR(255)",
+       "not_null": true,
+       "default": ""
+      },
+      "legacy_district": {
+       "type": "VARCHAR(100)",
+       "not_null": false,
+       "default": ""
+      },
+      "payment_deadline_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "counted_attempt_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "counted_attempt_amount": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "cancel_reason_code": {
+       "type": "VARCHAR(30)",
+       "not_null": false,
+       "default": ""
+      },
+      "cancel_note": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "delivered_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_orders_counted_attempt_id",
+      "uq_orders_order_code"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_orders_amounts_present",
+      "ck_orders_cancel",
+      "ck_orders_counted",
+      "ck_orders_deadline",
+      "ck_orders_delivered",
+      "ck_orders_method",
+      "ck_orders_payment_status",
+      "ck_orders_status",
+      "ck_orders_total",
+      "ck_orders_vnpay_min"
+     ],
+     "indexes": [
+      "ix_orders_creating",
+      "ix_orders_expiry",
+      "ix_orders_status",
+      "ix_orders_user"
+     ],
+     "triggers": []
+    },
+    "order_items": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "book_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "title_snapshot": {
+       "type": "VARCHAR(255)",
+       "not_null": true,
+       "default": ""
+      },
+      "isbn_snapshot": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "authors_snapshot": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "cover_url_snapshot": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "unit_price": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "quantity": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "line_total": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "return_restock_qty": {
+       "type": "INTEGER",
+       "not_null": false,
+       "default": ""
+      },
+      "return_write_off_qty": {
+       "type": "INTEGER",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_order_items_order_book"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_order_items_order_id"
+     ],
+     "checks": [
+      "ck_order_items_price",
+      "ck_order_items_qty",
+      "ck_order_items_return"
+     ],
+     "indexes": [],
+     "triggers": []
+    },
+    "order_status_history": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "from_status": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "to_status": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "actor_type": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "actor_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "reason": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_order_status_history_order_id"
+     ],
+     "checks": [
+      "ck_history_actor",
+      "ck_history_admin_cancel"
+     ],
+     "indexes": [
+      "ix_history_order"
+     ],
+     "triggers": [
+      "trg_reject_modification"
+     ]
+    },
+    "vouchers": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "code": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "name": {
+       "type": "VARCHAR(120)",
+       "not_null": true,
+       "default": ""
+      },
+      "description": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "discount_type": {
+       "type": "VARCHAR(8)",
+       "not_null": true,
+       "default": ""
+      },
+      "discount_value": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "max_discount": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "min_order_amount": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": "0"
+      },
+      "starts_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "ends_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "usage_limit_total": {
+       "type": "INTEGER",
+       "not_null": false,
+       "default": ""
+      },
+      "usage_limit_per_user": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "1"
+      },
+      "redeemed_count": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "is_active": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "true"
+      },
+      "created_by": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "updated_by": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_vouchers_code"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_vouchers_code",
+      "ck_vouchers_fixed_min",
+      "ck_vouchers_limits",
+      "ck_vouchers_max",
+      "ck_vouchers_min_amount",
+      "ck_vouchers_period",
+      "ck_vouchers_redeemed",
+      "ck_vouchers_type",
+      "ck_vouchers_value"
+     ],
+     "indexes": [],
+     "triggers": []
+    },
+    "voucher_redemptions": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "voucher_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "voucher_code": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "discount_type": {
+       "type": "VARCHAR(8)",
+       "not_null": true,
+       "default": ""
+      },
+      "discount_value": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "max_discount": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "discount_amount": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "reserved_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "used_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "released_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_voucher_redemptions_order_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_voucher_redemptions_order_id",
+      "fk_voucher_redemptions_voucher_id"
+     ],
+     "checks": [
+      "ck_redemptions_amount",
+      "ck_redemptions_status",
+      "ck_redemptions_times"
+     ],
+     "indexes": [
+      "ix_redemptions_user"
+     ],
+     "triggers": []
+    },
+    "order_refund_requests": {
+     "columns": {
+      "attempt_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "attempt_role": {
+       "type": "VARCHAR(8)",
+       "not_null": true,
+       "default": ""
+      },
+      "reason": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "amount": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": "'REQUESTED'"
+      },
+      "requested_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "completed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "attempt_id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_order_refund_requests_order_id"
+     ],
+     "checks": [
+      "ck_orr_amount",
+      "ck_orr_reason",
+      "ck_orr_role",
+      "ck_orr_status"
+     ],
+     "indexes": [
+      "ix_orr_open"
+     ],
+     "triggers": []
+    },
+    "idempotency_keys": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "idempotency_key": {
+       "type": "VARCHAR(128)",
+       "not_null": true,
+       "default": ""
+      },
+      "request_hash": {
+       "type": "CHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(12)",
+       "not_null": true,
+       "default": "'IN_PROGRESS'"
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "response_status": {
+       "type": "INTEGER",
+       "not_null": false,
+       "default": ""
+      },
+      "response_body": {
+       "type": "JSONB",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "expires_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now() + interval '24 hours'"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_idem_user_key",
+      "uq_idempotency_keys_order_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_idempotency_keys_order_id"
+     ],
+     "checks": [
+      "ck_idem_completed",
+      "ck_idem_status"
+     ],
+     "indexes": [],
+     "triggers": []
+    },
+    "outbox_events": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "event_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "aggregate_type": {
+       "type": "VARCHAR(30)",
+       "not_null": true,
+       "default": ""
+      },
+      "aggregate_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "aggregate_seq": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "event_type": {
+       "type": "VARCHAR(60)",
+       "not_null": true,
+       "default": ""
+      },
+      "destination": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "payload": {
+       "type": "JSONB",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(12)",
+       "not_null": true,
+       "default": "'PENDING'"
+      },
+      "claim_token": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "locked_until": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "attempts": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "next_attempt_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "last_error": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "completed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_outbox_aggregate_seq",
+      "uq_outbox_events_event_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_outbox_attempts",
+      "ck_outbox_completed",
+      "ck_outbox_lease",
+      "ck_outbox_seq",
+      "ck_outbox_status"
+     ],
+     "indexes": [
+      "ix_outbox_pending_aggregate",
+      "ix_outbox_pending_due"
+     ],
+     "triggers": []
+    },
+    "carts": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "checkout_order_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "checkout_locked_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_carts_checkout_order_id",
+      "uq_carts_user_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_carts_checkout_order_id"
+     ],
+     "checks": [
+      "ck_carts_lock"
+     ],
+     "indexes": [],
+     "triggers": []
+    },
+    "cart_items": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "cart_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "book_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "quantity": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_cart_items_cart_book"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_cart_items_cart_id"
+     ],
+     "checks": [
+      "ck_cart_items_qty"
+     ],
+     "indexes": [],
+     "triggers": []
+    }
+   },
+   "functions": [
+    "reject_modification"
+   ]
+  },
+  "payment_db": {
+   "tables": {
+    "payment_attempts": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_code": {
+       "type": "VARCHAR(32)",
+       "not_null": true,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "txn_ref": {
+       "type": "VARCHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "amount": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(16)",
+       "not_null": true,
+       "default": "'PENDING'"
+      },
+      "vnp_create_date": {
+       "type": "CHAR(14)",
+       "not_null": true,
+       "default": ""
+      },
+      "expires_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "payment_url": {
+       "type": "TEXT",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_transaction_no": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_bank_code": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_response_code": {
+       "type": "VARCHAR(4)",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_transaction_status": {
+       "type": "VARCHAR(4)",
+       "not_null": false,
+       "default": ""
+      },
+      "paid_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "review_flag": {
+       "type": "VARCHAR(16)",
+       "not_null": false,
+       "default": ""
+      },
+      "review_resolved_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "review_resolved_by": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "last_query_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "next_query_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_attempts_id_amount",
+      "uq_payment_attempts_txn_ref"
+     ],
+     "unique_indexes": [
+      "uq_attempts_one_open"
+     ],
+     "foreign_keys": [],
+     "checks": [
+      "ck_attempts_amount",
+      "ck_attempts_expiry",
+      "ck_attempts_flag",
+      "ck_attempts_paid",
+      "ck_attempts_status"
+     ],
+     "indexes": [
+      "ix_attempts_order",
+      "ix_attempts_pending_due",
+      "ix_attempts_review",
+      "ix_attempts_uncertain_due",
+      "ix_attempts_vnp_txn"
+     ],
+     "triggers": []
+    },
+    "cod_records": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_code": {
+       "type": "VARCHAR(32)",
+       "not_null": false,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "amount": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(12)",
+       "not_null": true,
+       "default": ""
+      },
+      "is_tombstone": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "false"
+      },
+      "collected_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "settled_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "settlement_ref": {
+       "type": "VARCHAR(50)",
+       "not_null": false,
+       "default": ""
+      },
+      "settled_by": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "cancelled_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_cod_records_order_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_cod_amount",
+      "ck_cod_collected",
+      "ck_cod_settled",
+      "ck_cod_status",
+      "ck_cod_tombstone"
+     ],
+     "indexes": [
+      "ix_cod_status"
+     ],
+     "triggers": []
+    },
+    "refunds": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "attempt_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "amount": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "attempt_role": {
+       "type": "VARCHAR(8)",
+       "not_null": true,
+       "default": ""
+      },
+      "reason": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": "'REQUESTED'"
+      },
+      "requested_by_type": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "requested_by_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "request_note": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "requested_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "reference_no": {
+       "type": "VARCHAR(50)",
+       "not_null": false,
+       "default": ""
+      },
+      "completion_note": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "completed_by": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "completed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_refunds_attempt_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_refunds_attempt_amount",
+      "fk_refunds_attempt_id"
+     ],
+     "checks": [
+      "ck_refunds_completed",
+      "ck_refunds_reason",
+      "ck_refunds_requester",
+      "ck_refunds_role",
+      "ck_refunds_status"
+     ],
+     "indexes": [
+      "ix_refunds_pending"
+     ],
+     "triggers": [
+      "trg_refund_completed_immutable"
+     ]
+    },
+    "payment_logs": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "attempt_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "cod_record_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "refund_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "event_type": {
+       "type": "VARCHAR(30)",
+       "not_null": true,
+       "default": ""
+      },
+      "raw_payload": {
+       "type": "JSONB",
+       "not_null": false,
+       "default": ""
+      },
+      "signature_valid": {
+       "type": "BOOLEAN",
+       "not_null": false,
+       "default": ""
+      },
+      "response_code": {
+       "type": "VARCHAR(4)",
+       "not_null": false,
+       "default": ""
+      },
+      "result_status": {
+       "type": "VARCHAR(16)",
+       "not_null": false,
+       "default": ""
+      },
+      "actor_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "note": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_payment_logs_attempt_id",
+      "fk_payment_logs_cod_record_id",
+      "fk_payment_logs_refund_id"
+     ],
+     "checks": [
+      "ck_paylogs_manual",
+      "ck_paylogs_type"
+     ],
+     "indexes": [
+      "ix_paylogs_attempt"
+     ],
+     "triggers": [
+      "trg_reject_modification"
+     ]
+    },
+    "outbox_events": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "event_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "aggregate_type": {
+       "type": "VARCHAR(30)",
+       "not_null": true,
+       "default": ""
+      },
+      "aggregate_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "aggregate_seq": {
+       "type": "BIGINT",
+       "not_null": true,
+       "default": ""
+      },
+      "event_type": {
+       "type": "VARCHAR(60)",
+       "not_null": true,
+       "default": ""
+      },
+      "destination": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "payload": {
+       "type": "JSONB",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(12)",
+       "not_null": true,
+       "default": "'PENDING'"
+      },
+      "claim_token": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "locked_until": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "attempts": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": "0"
+      },
+      "next_attempt_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "last_error": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "completed_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_outbox_aggregate_seq",
+      "uq_outbox_events_event_id"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_outbox_attempts",
+      "ck_outbox_completed",
+      "ck_outbox_lease",
+      "ck_outbox_seq",
+      "ck_outbox_status"
+     ],
+     "indexes": [
+      "ix_outbox_pending_aggregate",
+      "ix_outbox_pending_due"
+     ],
+     "triggers": []
+    }
+   },
+   "functions": [
+    "reject_modification",
+    "refund_completed_immutable"
+   ]
+  },
+  "shipping_db": {
+   "tables": {
+    "shipments": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_code": {
+       "type": "VARCHAR(32)",
+       "not_null": false,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "tracking_code": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "carrier_name": {
+       "type": "VARCHAR(80)",
+       "not_null": true,
+       "default": "'BookStore3P Express'"
+      },
+      "recipient_name": {
+       "type": "VARCHAR(120)",
+       "not_null": false,
+       "default": ""
+      },
+      "recipient_phone": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "province": {
+       "type": "VARCHAR(100)",
+       "not_null": false,
+       "default": ""
+      },
+      "full_address": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "zone": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "shipping_fee": {
+       "type": "BIGINT",
+       "not_null": false,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": "'READY_TO_SHIP'"
+      },
+      "failed_attempt_count": {
+       "type": "SMALLINT",
+       "not_null": true,
+       "default": "0"
+      },
+      "last_failure_reason": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "estimated_delivery_date": {
+       "type": "DATE",
+       "not_null": false,
+       "default": ""
+      },
+      "picked_up_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "delivered_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "returned_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "cancelled_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "is_tombstone": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "false"
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_shipments_order_id",
+      "uq_shipments_tracking_code"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_shipments_data",
+      "ck_shipments_delivered",
+      "ck_shipments_failed",
+      "ck_shipments_failures",
+      "ck_shipments_reason",
+      "ck_shipments_status",
+      "ck_shipments_tombstone"
+     ],
+     "indexes": [
+      "ix_shipments_status"
+     ],
+     "triggers": []
+    },
+    "tracking_events": {
+     "columns": {
+      "id": {
+       "type": "BIGINT GENERATED BY DEFAULT AS IDENTITY",
+       "not_null": true,
+       "default": ""
+      },
+      "shipment_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "delivery_attempt_no": {
+       "type": "SMALLINT",
+       "not_null": false,
+       "default": ""
+      },
+      "failure_reason": {
+       "type": "VARCHAR(20)",
+       "not_null": false,
+       "default": ""
+      },
+      "location": {
+       "type": "VARCHAR(150)",
+       "not_null": false,
+       "default": ""
+      },
+      "public_description": {
+       "type": "VARCHAR(255)",
+       "not_null": true,
+       "default": ""
+      },
+      "actor_type": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "actor_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_tracking_once"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [
+      "fk_tracking_events_shipment_id"
+     ],
+     "checks": [
+      "ck_tracking_actor",
+      "ck_tracking_attempt",
+      "ck_tracking_failed",
+      "ck_tracking_status"
+     ],
+     "indexes": [],
+     "triggers": [
+      "trg_reject_modification"
+     ]
+    }
+   },
+   "functions": [
+    "reject_modification"
+   ]
+  },
+  "notification_db": {
+   "tables": {
+    "notifications": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": "gen_random_uuid()"
+      },
+      "event_key": {
+       "type": "VARCHAR(150)",
+       "not_null": true,
+       "default": ""
+      },
+      "type": {
+       "type": "VARCHAR(30)",
+       "not_null": true,
+       "default": ""
+      },
+      "source_service": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": ""
+      },
+      "recipient_email": {
+       "type": "VARCHAR(150)",
+       "not_null": false,
+       "default": ""
+      },
+      "recipient_name": {
+       "type": "VARCHAR(120)",
+       "not_null": false,
+       "default": ""
+      },
+      "template_data": {
+       "type": "JSONB",
+       "not_null": false,
+       "default": ""
+      },
+      "secret_link": {
+       "type": "TEXT",
+       "not_null": false,
+       "default": ""
+      },
+      "token_expires_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(10)",
+       "not_null": true,
+       "default": "'PENDING'"
+      },
+      "attempt_count": {
+       "type": "SMALLINT",
+       "not_null": true,
+       "default": "0"
+      },
+      "next_attempt_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "last_error": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      },
+      "message_id": {
+       "type": "VARCHAR(200)",
+       "not_null": false,
+       "default": ""
+      },
+      "sent_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "is_tombstone": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": "false"
+      },
+      "resent_by": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "resent_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "unique_constraints": [
+      "uq_notifications_event_key"
+     ],
+     "unique_indexes": [],
+     "foreign_keys": [],
+     "checks": [
+      "ck_ntf_attempts",
+      "ck_ntf_recipient",
+      "ck_ntf_secret_link",
+      "ck_ntf_source",
+      "ck_ntf_status",
+      "ck_ntf_token_resend",
+      "ck_ntf_tombstone",
+      "ck_ntf_type"
+     ],
+     "indexes": [
+      "ix_ntf_due",
+      "ix_ntf_failed"
+     ],
+     "triggers": []
+    }
+   },
+   "functions": []
+  }
+ }
+}

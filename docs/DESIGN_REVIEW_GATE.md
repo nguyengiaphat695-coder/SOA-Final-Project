@@ -31,7 +31,7 @@ Architect đã kiểm tra trực tiếp tám tài liệu bàn giao, tính toàn 
 | Lỗi phát hiện thêm khi kiểm tra chéo | **8**, đã sửa hết (mục 4.2) |
 | Kiểm tra chéo | 15 nhóm kiểm tra (mục 6): **0 sai lệch nội dung** còn lại; riêng UC-00 có 2 điểm hai đường nối giao nhau (không chồng chữ, không cắt hộp — mục 9) |
 | Phạm vi | **Không đổi.** Không thêm chức năng, không thêm service. Thay đổi chỉ ở cơ chế: 1 API nội bộ, 1 bảng, 1 cột, 2 cột + 1 trạng thái outbox |
-| Quy mô thiết kế (đếm thực tế) | 31 Use Case · 202 quy tắc BR (21 nhóm) · 61 FR · 18 NFR · 104 AC · 46 quyết định · 34 bảng / 6 database · 124 CHECK · 105 endpoint · 19 luồng giao tiếp · 7 sơ đồ tuần tự |
+| Quy mô thiết kế (đếm thực tế) | 31 Use Case · 202 quy tắc BR (21 nhóm) · 61 FR · 18 NFR · 104 AC · 46 quyết định · 34 bảng / 6 database · 123 CHECK · 105 endpoint · 19 luồng giao tiếp · 7 sơ đồ tuần tự |
 | Còn NOT VERIFIED | VNPay Sandbox (V-01…V-10, gồm chữ ký QueryDR O-06), Gmail SMTP (G-01…G-03), ngrok, DDL trên PostgreSQL 16, diễn tập migration (mục 11) |
 | **Kết luận** | **PASS ở cấp thiết kế** — không còn blocker P0. **Architect đã phê duyệt ngày 01/12/2026** (mục 0); được phép bắt đầu **P6-00** |
 
@@ -150,7 +150,7 @@ Kiểm bằng script đọc trực tiếp tài liệu và mô hình (`gate_xchec
 | V-09 | Ranh giới transaction cục bộ | ARCH §6.1: mỗi transaction gói trong một database; TX2/TX-F loại trừ; không gọi mạng khi giữ khóa | Đạt (đọc nội dung) |
 | V-10 | Retry, timeout, bù trừ, khởi động lại | 9/9 luồng đồng bộ có timeout, retry, xử lý lỗi; ngân sách 22,6 s; ARCH §6.3 (8 tình huống commit rồi mất phản hồi), §6.4 (worker theo trạng thái đã lưu) | Đạt |
 | V-11 | Tiêu chí nghiệm thu | 104 AC, mọi AC được ma trận BR mục 14 truy vết; mọi AC dẫn quy tắc có thật; mọi FR MUST có AC | Đạt |
-| V-12 | Ràng buộc dữ liệu | 124 CHECK (114 tên) kiểm bằng bộ đánh giá ba trị: 0 CHECK có thể ra UNKNOWN; 42/42 ca chấp nhận/từ chối đúng | Đạt (trên SQLite; **chưa** chạy trên PostgreSQL) |
+| V-12 | Ràng buộc dữ liệu | 123 CHECK (113 tên) kiểm bằng bộ đánh giá ba trị: 0 CHECK có thể ra UNKNOWN; 42/42 ca chấp nhận/từ chối đúng | Đạt (SQLite khi duyệt gate; P6-00 kiểm lại trên PostgreSQL 16.16: 123 CHECK và 27 FK khớp từng tên với ERD — `P6_00_VERIFICATION_REPORT.md`) |
 | V-13 | REPRO-01…12 | Mỗi lỗi baseline có quy tắc sửa, AC và giai đoạn Phase 06 (mục 8) | 12/12 |
 | V-14 | Văn bản cũ, dữ liệu nhạy cảm | Tìm số liệu cũ (33 bảng, 98 AC, `open_refunds`, S1–S8…) và chuỗi nhạy cảm (mật khẩu, secret, email cá nhân) trong mọi tài liệu | 0 |
 | V-15 | Sơ đồ | Bố cục tự kiểm (chồng chữ, cạnh cắt hộp, chú giải đè, đường giao nhau), XML draw.io parse được, PDF đủ trang | ERD, kiến trúc: 0 lỗi. UC-00: 2 điểm hai đường giao nhau, không chồng chữ/cắt hộp (mục 9) |
@@ -182,8 +182,8 @@ Kiểm bằng script đọc trực tiếp tài liệu và mô hình (`gate_xchec
 | Quyết định D-xx | 46 |
 | Lỗi baseline REPRO | 12 |
 | Bảng (theo database) | 34 — auth_db 6, catalog_db 10, notification_db 1, order_db 10, payment_db 5, shipping_db 2 |
-| Khóa ngoại trong database / tham chiếu logic liên database | 26 / 30 |
-| CHECK (tổng / tên khác nhau) | 124 / 114 |
+| Khóa ngoại vật lý trong database (một cột + kép) / tham chiếu logic liên database | 27 (26 + 1) / 30 |
+| CHECK (tổng / tên khác nhau) | 123 / 113 |
 | Endpoint (theo phạm vi) | 105 — PUBLIC 15, CUSTOMER 27, INTERNAL 23, ADMIN 39, CALLBACK 1 |
 | Luồng giao tiếp | 19 — đồng bộ 9, outbox 6, ngoài 4 |
 | Sơ đồ tuần tự | 7 |

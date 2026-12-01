@@ -13,7 +13,7 @@
 | 04 | ERD (`ERD_SPECIFICATION.md`, sơ đồ ERD) | **PASS ở mức thiết kế** | 01/12/2026 |
 | 05 | Kiến trúc Microservices, API (`MICROSERVICES_ARCHITECTURE.md`, `API_SPECIFICATION.md`) | **PASS ở mức thiết kế** | 01/12/2026 |
 | Gate | Design Review Gate (`DESIGN_REVIEW_GATE.md`) | **PASS để bắt đầu P6-00** | 01/12/2026 |
-| 06 | Triển khai theo giai đoạn P6-00 … P6-10 | P6-00: **đang thực hiện** | — |
+| 06 | Triển khai theo giai đoạn P6-00 … P6-10 | P6-00: **CONDITIONAL PASS** (AC-MIG-01 chưa đạt); P6-01: đang thực hiện | 01/12/2026 |
 
 ## 2. Baseline thiết kế đã đóng băng
 
@@ -23,11 +23,12 @@ Phạm vi sản phẩm đóng băng: không bổ sung chức năng kinh doanh ho
 
 ## 3. Chưa kiểm chứng (NOT VERIFIED)
 
-VNPay Sandbox (V-01 … V-10, chữ ký QueryDR O-06, tính duy nhất `vnp_TransactionNo`), Gmail SMTP (G-01 … G-03), ngrok, DDL mục tiêu trên PostgreSQL 16, diễn tập migration. Giảng viên **chưa** xác nhận phạm vi. Công nghệ seminar (O-05): UNKNOWN.
+VNPay Sandbox (V-01 … V-10, chữ ký QueryDR O-06, tính duy nhất `vnp_TransactionNo`), Gmail SMTP (G-01 … G-03), ngrok, migration chuyển dữ liệu và siết ràng buộc (AC-MIG-01). Đã kiểm chứng ở P6-00: DDL mục tiêu trên PostgreSQL 16.16, bước mở rộng trên bản sao dữ liệu cũ. Giảng viên **chưa** xác nhận phạm vi. Công nghệ seminar (O-05): UNKNOWN.
 
 ## 4. Phase 06
 
 | Giai đoạn | Trạng thái | Ghi chú |
 |---|---|---|
-| P6-00 An toàn database và migration | Đang thực hiện | — |
-| P6-01 … P6-10 | Chưa bắt đầu | Chỉ bắt đầu sau khi P6-00 được nghiệm thu |
+| P6-00 An toàn database và migration | **CONDITIONAL PASS** (Architect, 01/12/2026); **AC-MIG-01 NOT PASSED** | Đạt: backup + khôi phục thật; `0001_baseline` khớp schema `create_all` và bản sao legacy, stamp bản sao (từ chối đúng 3 trường hợp sai); `0002_expand` diễn tập trên bản sao không đổi dữ liệu cũ; hồi quy baseline 14/14 trước và sau mở rộng; `tests/db` 94/94 trên PostgreSQL 16.16; `notification_db` thêm được vào volume đang có; audit legacy (68 mục kiểm thủ công); 123 CHECK / 27 FK khớp từng tên. **AC-MIG-01: chưa đạt** — dừng trước bước chuyển dữ liệu; quyết định về dữ liệu legacy và chiến lược Expand → Backfill → Contract theo giai đoạn đã ghi ở `IMPLEMENTATION_PLAN.md` (P6-00, N-09). Chi tiết: [`P6_00_VERIFICATION_REPORT.md`](P6_00_VERIFICATION_REPORT.md) |
+| P6-01 Nền tảng dùng chung | Đang thực hiện | — |
+| P6-02 … P6-10 | Chưa bắt đầu | Mỗi giai đoạn chỉ bắt đầu sau khi giai đoạn trước được nghiệm thu |

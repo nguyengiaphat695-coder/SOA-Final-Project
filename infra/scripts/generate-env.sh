@@ -24,7 +24,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   line="${line%$'\r'}"
   size=0
   case "$line" in
-    POSTGRES_PASSWORD=|AUTH_DB_PASSWORD=|CATALOG_DB_PASSWORD=|ORDER_DB_PASSWORD=|SHIPPING_DB_PASSWORD=|PAYMENT_DB_PASSWORD=) size=24 ;;
+    POSTGRES_PASSWORD=|AUTH_DB_PASSWORD=|CATALOG_DB_PASSWORD=|ORDER_DB_PASSWORD=|SHIPPING_DB_PASSWORD=|PAYMENT_DB_PASSWORD=|NOTIFICATION_DB_PASSWORD=) size=24 ;;
     JWT_SECRET_KEY=) size=48 ;;
     INTERNAL_SERVICE_TOKEN=) size=32 ;;
     SEED_ADMIN_PASSWORD=|SEED_CUSTOMER_PASSWORD=|GRAFANA_ADMIN_PASSWORD=) size=10 ;;
@@ -36,8 +36,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   printf '%s\n' "$line" >> "$partial"
 done < "$template"
 
-if [ "$filled" -ne 11 ]; then
-  echo "[env] ERROR: expected 11 empty secret entries in .env.example, found $filled" >&2
+if [ "$filled" -ne 12 ]; then
+  echo "[env] ERROR: expected 12 empty secret entries in .env.example, found $filled" >&2
   exit 1
 fi
 

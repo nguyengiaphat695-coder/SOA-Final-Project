@@ -26,7 +26,7 @@
 | **APP** | Logic ứng dụng kiểm trước khi ghi (không có cơ chế database tương ứng) |
 | **REC** | Đúng **sau phục hồi**: outbox, worker, đối soát (BUSINESS_RULES mục 8, loại "Sau phục hồi") |
 
-**Logic ba trị.** Trong PostgreSQL, `CHECK` chỉ từ chối khi biểu thức là `FALSE`; kết quả `UNKNOWN` (do so sánh với `NULL`) được **chấp nhận**. Vì vậy mọi `CHECK` trong tài liệu được viết **hai trị**: cột cho phép `NULL` luôn được xử lý tường minh bằng `IS NULL`/`IS NOT NULL`. Đã kiểm tự động: 124 `CHECK` (114 tên khác nhau — 5 `CHECK` của `outbox_events` lặp ở auth_db, order_db, payment_db) được đánh giá với các tổ hợp giá trị (kể cả `NULL`) bằng bộ đánh giá logic ba trị của SQLite — **0** biểu thức có thể cho `UNKNOWN`; thêm 42 ca chấp nhận/từ chối có chủ đích đều đúng. Đây là kiểm tra logic biểu thức, **chưa** phải chạy trên PostgreSQL (D-01); kiểm trên PostgreSQL 16 thuộc P6-00 (`IMPLEMENTATION_PLAN.md`).
+**Logic ba trị.** Trong PostgreSQL, `CHECK` chỉ từ chối khi biểu thức là `FALSE`; kết quả `UNKNOWN` (do so sánh với `NULL`) được **chấp nhận**. Vì vậy mọi `CHECK` trong tài liệu được viết **hai trị**: cột cho phép `NULL` luôn được xử lý tường minh bằng `IS NULL`/`IS NOT NULL`. Đã kiểm tự động: 123 `CHECK` (113 tên khác nhau — 5 `CHECK` của `outbox_events` lặp ở auth_db, order_db, payment_db; khóa ngoại kép `fk_refunds_attempt_amount` không tính là CHECK) được đánh giá với các tổ hợp giá trị (kể cả `NULL`) bằng bộ đánh giá logic ba trị của SQLite — **0** biểu thức có thể cho `UNKNOWN`; thêm 42 ca chấp nhận/từ chối có chủ đích đều đúng. Đây là kiểm tra logic biểu thức, **chưa** phải chạy trên PostgreSQL (D-01); kiểm trên PostgreSQL 16 thuộc P6-00 (`IMPLEMENTATION_PLAN.md`). **Kết quả P6-00:** DDL sinh từ mô hình này chạy trên PostgreSQL 16.16; 123 CHECK và 27 FK khớp từng tên giữa tài liệu, DDL và catalog; 42/42 ca CHECK đúng trên ràng buộc đã triển khai ([`P6_00_VERIFICATION_REPORT.md`](P6_00_VERIFICATION_REPORT.md)).
 
 **UNIQUE constraint và UNIQUE INDEX.** Tài liệu phân biệt: *UNIQUE constraint* (khai báo trên cột/tổ hợp cột, đặt tên, làm đích được cho FK, dùng được `ON CONFLICT ON CONSTRAINT`); *UNIQUE INDEX biểu thức* như `lower(name)` (bảo đảm duy nhất không phân biệt hoa thường nhưng không phải constraint, không làm đích FK); *UNIQUE INDEX một phần* có `WHERE` (chỉ ràng buộc các dòng thỏa điều kiện; `INSERT … ON CONFLICT` phải lặp lại đúng vị từ `WHERE` để PostgreSQL suy ra chỉ mục).
 
@@ -47,7 +47,7 @@
 | `shipping_db` | Shipping | `shipping_user` | 2 | `shipments`, `tracking_events` | 2 → 2 bảng |
 | `notification_db` | Notification | `notification_user` | 1 | `notifications` | Mới (database mới) |
 
-**Tổng:** 34 bảng, 26 khóa ngoại vật lý, 30 cột tham chiếu logic liên database.
+**Tổng:** 34 bảng, 27 khóa ngoại vật lý (26 một cột + 1 khóa ngoại kép `fk_refunds_attempt_amount`), 30 cột tham chiếu logic liên database.
 
 **Quy ước chung**
 

@@ -16,6 +16,7 @@
 | N-06 | **Không giả kết quả tích hợp.** VNPay, Gmail, ngrok chỉ được ghi VERIFIED khi có bằng chứng chạy thật (log, ảnh chụp, mã giao dịch sandbox). Test tự động dùng bộ ký giả lập với secret **test**, không thay thế V-xx/G-xx |
 | N-07 | **Không có secret trong repo.** Mọi giá trị nhạy cảm chỉ ở `.env` (đã bỏ qua trong git); tài liệu và log chỉ nêu tên biến |
 | N-08 | Mỗi giai đoạn gói trong một nhánh riêng; commit, push, mở PR chỉ khi chủ dự án đồng ý |
+| N-09 | Từ P6-02, mỗi giai đoạn có thay đổi dữ liệu phải kèm revision Backfill + Contract cho database của mình, kiểm trên PostgreSQL thật (database phát triển và bản sao legacy) trước khi thoát giai đoạn (quyết định sau P6-00) |
 
 ## 2. Tổng quan giai đoạn và phụ thuộc
 
@@ -66,6 +67,33 @@ P6-02 và P6-03 độc lập, làm song song được (khác service, khác data
 | Test hồi quy | Bộ baseline 14 test vẫn qua (chưa đổi mã nghiệp vụ) |
 | Tiêu chí thoát | Có bản sao lưu đã kiểm khôi phục; báo cáo lệch dữ liệu được chủ dự án xem; Architect đồng ý thời điểm chạy migration thật |
 | Không làm | Chạy migration trên volume đang dùng khi chưa có đồng ý; xóa/đổi tên cột cũ |
+
+**Kết quả P6-00 (Architect, 01/12/2026): CONDITIONAL PASS** cho nền tảng database; **AC-MIG-01 NOT PASSED**. Bằng chứng: [`P6_00_VERIFICATION_REPORT.md`](P6_00_VERIFICATION_REPORT.md).
+
+**Quyết định về dữ liệu legacy (bắt buộc cho mọi revision chuyển dữ liệu sau này):**
+
+| Chủ đề | Quyết định |
+|---|---|
+| ISBN | Dữ liệu demo **mới**: ưu tiên ISBN thật khớp tên sách, tác giả, NXB, ấn bản; dữ liệu minh họa phải ghi rõ; **không** gán ISBN tự tạo cho sách có thật. 64 ISBN legacy sai checksum: **chưa** sửa |
+| Hai biến động giữ kho mồ côi (REPRO-11) | Bảo tồn; không tự cộng tồn; chỉ điều chỉnh sau kiểm kê, có căn cứ, lý do, chứng từ |
+| Hai đơn VNPay `PAID` chỉ có bằng chứng Return URL | Khi chuyển dữ liệu: `UNCERTAIN`; không tự chốt `PAID`/`FAILED`; bảo tồn bằng chứng lịch sử |
+| 19 điều chỉnh tồn thiếu lý do | Không tự tạo lý do |
+| Tồn đầu kỳ của 59 sách | Dòng số dư mở đầu migration phải **phân biệt rõ** với chứng từ nhập hàng thực tế (mã chứng từ riêng, ví dụ `MIGRATION-OPENING-BALANCE`, ghi chú nguồn) |
+
+**Chiến lược migration: Expand → Backfill → Contract**
+
+| Database | Backfill + Contract làm cùng giai đoạn | Kiểm |
+|---|---|---|
+| auth_db | P6-02 | Revision chạy trên PostgreSQL thật, trên database phát triển **và** bản sao legacy, ngay trong giai đoạn |
+| catalog_db | P6-03 (phiếu giữ kho tái tạo từ đơn: P6-04) | Như trên |
+| order_db | P6-04 | Như trên |
+| payment_db | P6-05 | Như trên |
+| shipping_db | P6-06 | Như trên |
+| Toàn bộ | P6-10: diễn tập migration tổng thể + kiểm phục hồi | AC-MIG-01 chỉ PASS khi đủ bằng chứng |
+
+Không dồn kiểm thử migration đến cuối dự án.
+
+**Môi trường:** *legacy* = volume dữ liệu cũ (`bs3p-sectest_postgres_data` và bản sao `bs3p-p600-legacy-copy`) — chỉ dùng để diễn tập và audit, **không** xóa, **không** ghi đè. *Development/demo* = database/volume **mới, riêng biệt**, dựng bằng `alembic upgrade head` + seed chuẩn hóa — được phép tạo để phát triển các giai đoạn tiếp theo.
 
 ### P6-01. Nền tảng dùng chung tối thiểu
 
