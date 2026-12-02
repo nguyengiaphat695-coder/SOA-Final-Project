@@ -156,7 +156,9 @@ async function placeOrder() {
       showToast("Đơn hàng đang được xử lý, vui lòng chờ trong giây lát", "error");
     } else {
       showToast(err.message || "Không thể đặt hàng", "error");
-      idempotencyKey = generateIdempotencyKey();
+      if (err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) {
+        idempotencyKey = generateIdempotencyKey();
+      }
     }
     btn.disabled = false;
   } finally {

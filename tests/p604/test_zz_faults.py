@@ -2,6 +2,7 @@
 REPRO-11 / ORD-3 (Order dies after the reserve), AC-INV-09 (real recovery racing the Saga), AC-CHK-06 (Catalog hangs during
 the reserve), Shipping hangs during S3 (worst-case timing), AC-NTF-02 (Notification down then back), AC-OBX-02 (Order
 restarted in the middle of the cancel chain), AC-NTF-06 (admin re-sends a FAILED order mail)."""
+import os
 import threading
 import time
 import uuid
@@ -11,8 +12,8 @@ import httpx
 from tests.p604.conftest import (add, available, body_from, docker, mails, order_metric, outbox, post_order, preview, place,
                                  reservation, wait_healthy, wait_until)
 
-ORDER, CATALOG, SHIPPING, NOTIFICATION, MAILPIT = ("bookstore-order-service", "bookstore-catalog-service", "bookstore-shipping-service",
-                                                   "bookstore-notification-service", "bookstore-mailpit")
+ORDER, CATALOG, SHIPPING, NOTIFICATION, MAILPIT = (f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-order-service", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-catalog-service", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-shipping-service",
+                                                   f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-notification-service", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-mailpit")
 
 
 def _alive(client) -> bool:
@@ -170,7 +171,8 @@ def test_ac_obx_02_cancel_chain_survives_order_restart(gw, mailpit, shopper, mak
     ev = wait_until(done, 120, 1)
     assert ev, outbox(order_db, oid)
     assert ev["ORDER_PLACED"][6] < ev["RELEASE_RESERVATION"][6] < ev["ORDER_CANCELLED"][6]
-    assert all(ev[t][3:5] == ("PENDING", 0) for t in ("CREATE_COD", "CREATE_SHIPMENT", "CANCEL_SHIPMENT", "CANCEL_COD"))
+    assert all(ev[t][3:5] == ("PENDING", 0) for t in ("CREATE_SHIPMENT", "CANCEL_SHIPMENT"))
+    assert ev["CREATE_COD"][6] < ev["ORDER_PLACED"][6] < ev["CANCEL_COD"][6] < ev["ORDER_CANCELLED"][6]
     assert [e[1] for e in outbox(order_db, oid)] == ["CREATE_COD", "CREATE_SHIPMENT", "ORDER_PLACED", "RELEASE_RESERVATION",
                                                      "CANCEL_SHIPMENT", "CANCEL_COD", "ORDER_CANCELLED"]
     assert available(gw, book["id"]) == 5

@@ -106,6 +106,12 @@ alembic -c services/order-service/alembic.ini current
   Không tự sửa số tiền, cộng tồn, xóa đơn hay tạo dữ liệu giả để vượt ràng buộc.
 - Xem trước SQL mà không chạy: `alembic -c ... upgrade head --sql`.
 
+### 6.1. Payment `0003_contract` tại P6-05
+
+Database mới của merchant2 chạy ở `0003_contract`. Kiểm migration test gồm roundtrip trên database trống, lưu trữ bản legacy, precondition và từ chối downgrade khi đã có dữ liệu mới. COD CANCELLED chỉ chuyển `cancelled_at` từ log `CANCEL` cũ có đủ bằng chứng.
+
+**AC-MIG-01 NOT PASSED.** Bản sao diễn tập legacy vẫn ở `0002_expand` do hai COD PAID thiếu bằng chứng Shipping được duyệt. Kết quả trên database merchant mới và bộ test không thay thế đối soát liên service. Cổng P6-10 cần bằng chứng Shipping, diễn tập nâng cấp và khôi phục trên bản sao đã duyệt, kèm đối chiếu dữ liệu trước và sau. [Báo cáo nghiệm thu P6-05](../../docs/P6_05_FINAL_ACCEPTANCE_REPORT.md)
+
 ## 7. Quay lui
 
 - Bước mở rộng: `alembic downgrade 0001_baseline` (đã kiểm: schema trở về đúng `0001_baseline`). Downgrade xóa bảng và

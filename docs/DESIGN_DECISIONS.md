@@ -4,6 +4,10 @@
 
 Architect duyệt D-47 (FIFO chuyển tiếp) và D-48 (hạn VNPay legacy) theo N-04. Phạm vi cấu hình, các bất biến và hợp đồng che sự tồn tại của đơn người khác theo G-05 được ghi tại [Design Review Gate §0.1](DESIGN_REVIEW_GATE.md#01-quyết-định-bổ-sung-p6-04-theo-n-04-01122026).
 
+## Quyết định P6-05
+
+D-49 … D-60 (Payment, VNPay Sandbox, COD consumer, legacy `payment_db`) được ghi tại [Design Review Gate §0.2](DESIGN_REVIEW_GATE.md#02-quyết-định-p6-05-theo-n-04-architect-review-01122026). Architect đã chốt D-54 và chính sách IPN 99 của D-58. Allowlist PAY tương thích hai merchant, QueryDR cấu hình độc lập theo D-55. [Báo cáo tương thích endpoint và hướng dẫn merchant mới](P6_05_ENDPOINT_COMPATIBILITY_REPORT.md).
+
 ## 1. Service và quyền sở hữu dữ liệu
 
 | Thành phần / Service | Port | Database và role | Nhóm nghiệp vụ | Trách nhiệm chính |

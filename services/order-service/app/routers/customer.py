@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import cart as cartmod
-from app import orders, saga
+from app import orders, payments, saga
 from app.database import AsyncSessionLocal, get_db
 from app.security import require_customer
 from bookstore_shared.auth import Principal
@@ -113,3 +113,11 @@ async def my_order(order_id: uuid.UUID, p: Principal = Depends(require_customer)
 async def cancel(order_id: uuid.UUID, body: CancelBody, p: Principal = Depends(require_customer), db=Depends(get_db)) -> dict:
     return await orders.cancel(db, order_id, actor_type="CUSTOMER", actor_id=p.user_id, reason_code=body.reason_code, note=body.note,
                                owner=p.user_id)
+
+
+@router.post("/orders/{order_id}/payments")
+async def retry_payment(order_id: uuid.UUID, request: Request, p: Principal = Depends(require_customer), db=Depends(get_db),
+                        key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128)) -> JSONResponse:
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "127.0.0.1")
+    status, body = await payments.retry(db, order_id, p.user_id, key, ip)
+    return JSONResponse(status_code=status, content=body, headers={"Cache-Control": "no-store"})

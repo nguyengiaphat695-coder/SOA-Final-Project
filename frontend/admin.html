@@ -41,7 +41,7 @@
           </div>
           <div class="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-100">
             <div id="kpi-payments" class="text-lg font-black text-emerald-700">—</div>
-            <div class="text-[11px] font-semibold text-gray-600">Giao dịch</div>
+            <div class="text-[11px] font-semibold text-gray-600">Giao dịch cần đối soát</div>
           </div>
         </div>
       </div>
@@ -174,19 +174,12 @@
 
       <section id="tab-payments" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center gap-2">
-          <input id="admin-pay-q" type="text" placeholder="Tìm mã txn_ref, mã đơn, mã VNPay..." class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#C92127] min-w-[260px]" />
-          <select id="admin-pay-method" class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm bg-white focus:outline-none focus:border-[#C92127]">
-            <option value="">Tất cả phương thức</option>
-            <option value="VNPAY">VNPAY</option>
-            <option value="COD">COD</option>
-          </select>
-          <select id="admin-pay-status" class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm bg-white focus:outline-none focus:border-[#C92127]">
-            <option value="">Tất cả trạng thái</option>
-            <option value="PENDING">PENDING</option>
-            <option value="COD_PENDING">COD_PENDING</option>
-            <option value="PAID">PAID</option>
-            <option value="FAILED">FAILED</option>
-            <option value="CANCELLED">CANCELLED</option>
+          <select id="admin-pay-status" aria-label="Hàng đợi đối soát" class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm bg-white focus:outline-none focus:border-[#C92127]">
+            <option value="">Mọi giao dịch cần đối soát</option>
+            <option value="UNCERTAIN">Đang đối soát</option>
+            <option value="LATE_SUCCESS">Thành công muộn</option>
+            <option value="CONFLICT">Bằng chứng mâu thuẫn</option>
+            <option value="CUSTOMER_CARE">Cần hỗ trợ khách hàng</option>
           </select>
           <button id="btn-search-admin-payments" type="button" class="px-4 py-2 rounded-xl bg-gray-800 text-white text-xs font-bold">Lọc giao dịch</button>
         </div>
@@ -197,7 +190,7 @@
                 <th class="p-3">Mã giao dịch / Đơn</th>
                 <th class="p-3 text-center">Phương thức</th>
                 <th class="p-3 text-right">Số tiền</th>
-                <th class="p-3">Thông tin VNPay</th>
+                <th class="p-3">Cờ xem xét</th>
                 <th class="p-3 text-center">Trạng thái</th>
                 <th class="p-3 text-right">Đối soát</th>
               </tr>

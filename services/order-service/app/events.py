@@ -21,6 +21,8 @@ ROUTES = {
     ("shipping", "CANCEL_SHIPMENT"): ("POST", "/internal/shipments/{order_id}/cancel"),
     ("notification", "ORDER_PLACED"): ("POST", "/internal/notifications"),
     ("notification", "ORDER_CANCELLED"): ("POST", "/internal/notifications"),
+    ("notification", "PAYMENT_CONFIRMED"): ("POST", "/internal/notifications"),
+    ("notification", "REFUND_REQUESTED"): ("POST", "/internal/notifications"),
 }
 # A release refused because the goods were already handed over is a final business answer (BR-INV-10): the event
 # leaves the queue as SKIPPED with the reason kept, and an operator warning is logged (never counted as a release).
@@ -54,3 +56,13 @@ def mail(order: dict, ntf_type: str) -> dict:
             "recipient_name": order["recipient_name"],
             "template_data": {"order_code": order["order_code"], "total": order["total_amount"], "status": order["status"],
                               "payment_method": order["payment_method"], "order_url": order_url(order["id"])}}
+
+
+async def create_shipment(db, order, items_count):
+    order_id = order["id"]
+    await emit(db, order_id, "CREATE_SHIPMENT", "shipping", {
+        "order_id": str(order_id), "order_code": order["order_code"], "user_id": str(order["user_id"]),
+        "recipient": {"name": order["recipient_name"], "phone": order["recipient_phone"]},
+        "address": {"province": order["province"], "ward": order["ward"], "street_address": order["street_address"]},
+        "fee": order["shipping_fee"], "items_count": items_count,
+    })

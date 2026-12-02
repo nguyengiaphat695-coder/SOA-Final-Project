@@ -2,11 +2,56 @@
 import datetime as dt
 import time
 
-from tests.p604.conftest import add, available, body_from, parallel, place, post_order, preview, wait_until
+import httpx
+
+from tests.p604.conftest import _db, add, available, body_from, cfg, parallel, place, post_order, preview, wait_until
 
 
 def _now():
     return dt.datetime.now(dt.timezone.utc)
+
+
+def test_vnpay_expiry_releases_voucher_and_late_querydr_creates_one_refund(
+        gw, admin, shopper, make_book, make_voucher, order_db, vnpay_callback_builder):
+    first, second = shopper(), shopper()
+    book = make_book(stock=6)
+    voucher = make_voucher(usage_limit_total=1)["code"]
+    add(gw, first, book["id"], 1)
+    created, _ = place(gw, first, method="VNPAY", voucher=voucher)
+    assert created.status_code == 201
+    order = created.json()
+    oid = order["order_id"]
+    proof = vnpay_callback_builder(order["payment_url"], "00", "00")
+    uncertain = vnpay_callback_builder(order["payment_url"], "07", "07")
+    assert gw.get("/api/v1/payments/vnpay/ipn", params=uncertain).json()["RspCode"] == "00"
+    pay_db = _db("PAYMENT_DB_NAME", "payment_db")
+    aid = pay_db.one("SELECT id FROM payment_attempts WHERE order_id=%(o)s", {"o": oid})[0]
+    order_db.all("UPDATE orders SET payment_deadline_at=now()-interval '6 minutes' WHERE id=%(o)s RETURNING id", {"o": oid})
+    assert wait_until(lambda: order_db.one("SELECT status,cancel_reason_code FROM orders WHERE id=%(o)s", {"o": oid})
+                      == ("CANCELLED", "PAYMENT_UNCONFIRMED"))
+    assert order_db.one("SELECT status FROM voucher_redemptions WHERE order_id=%(o)s", {"o": oid}) == ("RELEASED",)
+    assert wait_until(lambda: available(gw, book["id"]) == 6)
+
+    add(gw, second, book["id"], 1)
+    after, _ = place(gw, second, voucher=voucher)
+    assert after.status_code == 201 and after.json()["discount_amount"] == order["discount_amount"] > 0
+    assert available(gw, book["id"]) == 5
+
+    fields = {key: proof[key] for key in ("vnp_TransactionNo", "vnp_PayDate", "vnp_Amount",
+                                           "vnp_ResponseCode", "vnp_TransactionStatus")}
+    fields["vnp_TransactionType"] = "01"
+    with httpx.Client(base_url=cfg("QUERY_MOCK_URL"), timeout=5) as mock:
+        assert mock.put(f"/cases/{proof['vnp_TxnRef']}", json={"fields": fields}).status_code == 200
+    pay_db.all("""UPDATE payment_attempts SET last_query_at=now()-interval '1 minute',next_query_at=NULL
+                   WHERE id=%(a)s RETURNING id""", {"a": aid})
+    assert gw.post(f"/api/v1/admin/payments/attempts/{aid}/reconcile", headers=admin).status_code == 200
+    assert wait_until(lambda: pay_db.all("SELECT reason,amount FROM refunds WHERE attempt_id=%(a)s", {"a": aid})
+                      == [("LATE_PAYMENT", order["total"])])
+    assert gw.get("/api/v1/payments/vnpay/ipn", params=proof).json()["RspCode"] == "02"
+    assert order_db.one("SELECT status,payment_status FROM orders WHERE id=%(o)s", {"o": oid}) == ("CANCELLED", "REFUND_PENDING")
+    assert order_db.one("""SELECT count(*) FROM outbox_events WHERE aggregate_id=%(o)s AND event_type='RELEASE_RESERVATION'""",
+                        {"o": oid}) == (1,)
+    assert available(gw, book["id"]) == 5
 
 
 def test_ac_vou_06_admin_validation_and_locking(gw, admin, make_voucher, shopper, make_book):

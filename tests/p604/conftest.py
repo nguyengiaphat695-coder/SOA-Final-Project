@@ -89,7 +89,7 @@ def available(gw, book_id) -> int:
 
 
 def docker(*args: str, check: bool = True) -> str:
-    out = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=180)
+    out = subprocess.run(["docker", *args], capture_output=True, text=True, encoding="utf-8", timeout=180)
     if check and out.returncode != 0:
         raise AssertionError(f"docker {' '.join(args)} failed: {out.stderr.strip()}")
     return out.stdout

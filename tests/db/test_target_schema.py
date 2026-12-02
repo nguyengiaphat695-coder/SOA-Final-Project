@@ -1,4 +1,4 @@
-"""P6-00: target schema (34 tables) verified directly on PostgreSQL 16 — structure, CHECK cases, rejected writes."""
+"""Verify the current target schema directly on PostgreSQL 16."""
 import re
 import uuid
 
@@ -30,13 +30,16 @@ def test_server_is_postgresql_16(tx):
     assert 160000 <= int(rows(cur, "show server_version_num")[0][0]) < 170000
 
 
-def test_total_34_tables_and_summary(tx):
-    total = 0
+def test_target_business_and_archive_table_totals(tx):
+    business, archive = 0, 0
     for db in DATABASES:
         names = {r[0] for r in rows(tx(db), "select tablename from pg_tables where schemaname = 'public'")}
         assert names == set(EXPECTED["databases"][db]["tables"]), db
-        total += len(names)
-    assert total == 34 == EXPECTED["summary"]["tables"]
+        archive_count = sum(t.get("archive", False) for t in EXPECTED["databases"][db]["tables"].values())
+        business += len(names) - archive_count
+        archive += archive_count
+    assert business == 35 == EXPECTED["summary"]["tables"]
+    assert archive == 2 == EXPECTED["summary"]["archive_tables"]
 
 
 @pytest.mark.parametrize("db", DATABASES)
@@ -69,9 +72,9 @@ def constraints(cur, contype):
 @pytest.mark.parametrize("db", DATABASES)
 def test_primary_keys(tx, db):
     # PostgreSQL quotes keyword-like column names (book_authors."position") when deparsing; compare unquoted
-    got = {t: d.replace('"', "") for t, name, _, d in constraints(tx(db), "p") if name == f"pk_{t}"}
+    got = {(t, name): d.replace('"', "") for t, name, _, d in constraints(tx(db), "p")}
     for t, spec in EXPECTED["databases"][db]["tables"].items():
-        assert got[t] == f"PRIMARY KEY ({', '.join(spec['pk'])})", t
+        assert got[t, spec.get("pk_name", f"pk_{t}")] == f"PRIMARY KEY ({', '.join(spec['pk'])})", t
 
 
 def test_foreign_keys_physical_and_validated(tx):
@@ -82,10 +85,11 @@ def test_foreign_keys_physical_and_validated(tx):
         got = {(t, n) for t, n, _, _ in fks}
         exp = {(t, n) for t, spec in EXPECTED["databases"][db]["tables"].items() for n in spec["foreign_keys"]}
         assert got == exp, db
-        total += len(got)
-    assert total == 27 == EXPECTED["summary"]["foreign_keys_physical"]
+        total += sum(not EXPECTED["databases"][db]["tables"][table].get("archive") for table, _ in got)
+    assert total == 28 == EXPECTED["summary"]["foreign_keys_physical"]
     defs = {n: d for t, n, _, d in constraints(tx("payment_db"), "f")}
     assert defs["fk_refunds_attempt_amount"] == "FOREIGN KEY (attempt_id, amount) REFERENCES payment_attempts(id, amount)"
+    assert defs["fk_par_order_attempt"] == "FOREIGN KEY (order_id, attempt_id) REFERENCES payment_attempts(order_id, id) ON DELETE RESTRICT"
 
 
 @pytest.mark.parametrize("db", DATABASES)
@@ -103,7 +107,9 @@ def test_unique_constraints_and_unique_indexes(tx, db):
         exp_idx |= set(spec["unique_indexes"])
     assert got_cons == exp_cons
     assert set(idx) == exp_idx
-    for name in exp_idx:
+    archive_idx = {name for spec in EXPECTED["databases"][db]["tables"].values()
+                   if spec.get("archive") for name in spec["unique_indexes"]}
+    for name in exp_idx - archive_idx:
         pred, expr, _ = idx[name]
         assert pred or expr, f"{name} must be partial or expression index"
     if db == "catalog_db":
@@ -119,9 +125,10 @@ def test_check_constraints_names_and_count(tx):
         got = {(t, n) for t, n, valid, _ in constraints(tx(db), "c")}
         exp = {(t, n) for t, spec in EXPECTED["databases"][db]["tables"].items() for n in spec["checks"]}
         assert got == exp, db
-        total += len(got)
-        names |= {n for _, n in got}
-    assert (total, len(names)) == (123, 113) == (EXPECTED["summary"]["checks"], EXPECTED["summary"]["check_names_distinct"])
+        business = {n for table, n in got if not EXPECTED["databases"][db]["tables"][table].get("archive")}
+        total += len(business)
+        names |= business
+    assert (total, len(names)) == (124, 114) == (EXPECTED["summary"]["checks"], EXPECTED["summary"]["check_names_distinct"])
 
 
 @pytest.mark.parametrize("db", DATABASES)
@@ -299,6 +306,30 @@ def test_cod_record_requires_owner_unless_tombstone(tx):
     expect_error(cur, "insert into cod_records (order_id, status, order_code, amount) values (%s,'COD_PENDING','BS-1',100000)", (U(),), "23514", "ck_cod_amount")
     cur.execute("insert into cod_records (order_id, status, order_code, amount, user_id) values (%s,'COD_PENDING','BS-1',100000,%s)", (U(), U()))
     cur.execute("insert into cod_records (order_id, status, is_tombstone) values (%s,'CANCELLED',true)", (U(),))
+
+
+def test_payment_request_order_binding_and_provider_transaction_uniqueness(tx):
+    cur = tx("payment_db")
+    insert = """insert into payment_attempts (order_id, order_code, user_id, txn_ref, amount, vnp_create_date, expires_at)
+                values (%s,'BS',%s,%s,5000,'20261201010101',now()+interval '5 minutes') returning id"""
+    first, second, user = U(), U(), U()
+    a = rows(cur, insert, (first, user, "A"))[0][0]
+    b = rows(cur, insert, (second, user, "B"))[0][0]
+    mapping = """insert into payment_attempt_requests (order_id, request_key, request_hash, attempt_id)
+                 values (%s,%s,repeat('0',64),%s)"""
+    cur.execute(mapping, (first, "request-key-1", a))
+    expect_error(cur, mapping, (first, "request-key-2", b), "23503", "fk_par_order_attempt")
+    paid = "update payment_attempts set status='PAID',vnp_transaction_no='42',paid_at=now() where id=%s"
+    cur.execute(paid, (a,))
+    expect_error(cur, paid, (b,), "23505", "uq_attempts_vnp_txn")
+
+
+@pytest.mark.parametrize("table", ["legacy_payments", "legacy_payment_logs"])
+def test_payment_archive_is_read_only(tx, table):
+    cur = tx("payment_db")
+    for sql in (f"insert into {table} default values", f"update {table} set id=id",
+                f"delete from {table}", f"truncate {table} cascade"):
+        expect_error(cur, sql, None, "23001")
 
 
 def test_tracking_nulls_not_distinct_and_append_only(tx):

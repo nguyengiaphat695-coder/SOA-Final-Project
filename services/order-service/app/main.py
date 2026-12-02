@@ -9,11 +9,11 @@ from prometheus_client import Counter
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 
-from app import clients, events, saga
+from app import clients, events, payments, saga
 from app.config import get_settings
 from app.database import AsyncSessionLocal, engine, get_db
 from app.exceptions import register_exception_handlers
-from app.routers import admin, customer
+from app.routers import admin, customer, internal
 from bookstore_shared.contracts import OUTBOX_SEND
 from bookstore_shared.outbox import HttpEventSender, OutboxWorker, refresh_backlog_metrics
 from bookstore_shared.request_context import AccessLogMiddleware, RequestIdMiddleware, configure_logging
@@ -65,6 +65,8 @@ async def lifespan(_: FastAPI):
                           hooks={"after_send": _test_crash_after_outbox_send} if s.test_faults_enabled else None)
     tasks = [asyncio.create_task(worker.run_forever(stop, idle_sleep_s=s.outbox_idle_s)), asyncio.create_task(_recovery_loop(stop)),
              asyncio.create_task(_metrics_loop(stop))]
+    if s.payment_expiry_enabled:
+        tasks.append(asyncio.create_task(payments.expiry_loop(AsyncSessionLocal, stop)))
     log.info("order-service started; outbox destinations enabled=%s deferred=%s vnpay_checkout_enabled=%s",
              s.enabled_destinations, sorted(s.deferred_destinations), s.vnpay_checkout_enabled)
     try:
@@ -84,6 +86,7 @@ app.add_middleware(RequestIdMiddleware)
 register_exception_handlers(app)
 app.include_router(customer.router)
 app.include_router(admin.router)
+app.include_router(internal.router)
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 

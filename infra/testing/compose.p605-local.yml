@@ -1,0 +1,32 @@
+# Local isolation for P6-05. Always supply an explicit project and configuration file.
+services:
+  postgres:
+    container_name: ${P605_STACK_PREFIX:?Set an isolated P6-05 stack prefix}-postgres
+  auth-service:
+    container_name: ${P605_STACK_PREFIX}-auth-service
+  catalog-service:
+    container_name: ${P605_STACK_PREFIX}-catalog-service
+  order-service:
+    container_name: ${P605_STACK_PREFIX}-order-service
+  shipping-service:
+    container_name: ${P605_STACK_PREFIX}-shipping-service
+  payment-service:
+    container_name: ${P605_STACK_PREFIX}-payment-service
+  notification-service:
+    container_name: ${P605_STACK_PREFIX}-notification-service
+  mailpit:
+    container_name: ${P605_STACK_PREFIX}-mailpit
+  api-gateway:
+    container_name: ${P605_STACK_PREFIX}-api-gateway
+    ports: !override
+      - "127.0.0.1:${GATEWAY_PORT:-18080}:80"
+  nginx-exporter:
+    container_name: ${P605_STACK_PREFIX}-nginx-exporter
+  prometheus:
+    container_name: ${P605_STACK_PREFIX}-prometheus
+  grafana:
+    container_name: ${P605_STACK_PREFIX}-grafana
+
+networks:
+  bookstore_net:
+    name: ${P605_STACK_PREFIX}_net

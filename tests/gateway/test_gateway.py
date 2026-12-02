@@ -70,6 +70,18 @@ def gw_container():
     return os.getenv("GATEWAY_CONTAINER", "bookstore-api-gateway")
 
 
+def wait_for_request_logs(container: str, since: float, request_id: str):
+    deadline = time.monotonic() + 10
+    raw = ""
+    while time.monotonic() < deadline:
+        parsed, raw = logs(container, since)
+        matching = [record for record in parsed if record.get("request_id") == request_id]
+        if matching:
+            return matching, raw
+        time.sleep(0.25)
+    return [], raw
+
+
 def test_spec_parsed():
     # 105 at design freeze + GET /api/v1/admin/authors approved by the Architect when closing P6-03 (01/12/2026)
     assert len(ENDPOINTS) == 106 and len(INTERNAL) == 23 and len(PUBLIC) == 83
@@ -106,11 +118,12 @@ def test_access_log_has_no_query_string_token_or_authorization(gw):
     with httpx.Client(timeout=5) as c:
         c.get(gw + f"/api/v1/books?q=abc&token={secret}&email=someone%40example.test", headers={"Authorization": f"Bearer {jwt_like}", "X-Request-ID": rid})
         c.get(gw + f"/reset-password.html?token={secret}")
-    time.sleep(1)
-    parsed, raw = logs(gw_container(), started)
-    line = next(l for l in parsed if l.get("request_id") == rid)
+    matching, raw = wait_for_request_logs(gw_container(), started, rid)
+    assert matching, "Gateway did not log the requested access"
+    line = matching[0]
     assert line["uri"] == "/api/v1/books" and line["route"] == "catalog"
-    _, catalog_raw = logs(os.getenv("CATALOG_CONTAINER", "bookstore-catalog-service"), started)
+    catalog_matches, catalog_raw = wait_for_request_logs(os.getenv("CATALOG_CONTAINER", "bookstore-catalog-service"), started, rid)
+    assert catalog_matches, "Catalog did not log the requested access"
     for text in (raw, catalog_raw):
         assert secret not in text and jwt_like not in text and "someone" not in text
 
@@ -141,11 +154,10 @@ def test_request_id_reaches_the_service_and_its_internal_call(gw):
         rid = "chain-" + uuid.uuid4().hex[:16]
         r = c.post(gw + "/api/v1/cart/items", json={"book_id": book_id, "quantity": 1}, headers={"Authorization": f"Bearer {tok}", "X-Request-ID": rid})
         assert r.status_code < 500 and r.headers["x-request-id"] == rid
-    time.sleep(1)
     found = {}
-    for name in (gw_container(), "bookstore-order-service", os.getenv("CATALOG_CONTAINER", "bookstore-catalog-service")):
-        parsed, _ = logs(name, started)
-        found[name] = [l.get("message", l.get("uri")) for l in parsed if l.get("request_id") == rid]
+    for name in (gw_container(), os.getenv("ORDER_CONTAINER", "bookstore-order-service"), os.getenv("CATALOG_CONTAINER", "bookstore-catalog-service")):
+        matching, _ = wait_for_request_logs(name, started, rid)
+        found[name] = [record.get("message", record.get("uri")) for record in matching]
     assert all(found.values()), found
     assert any("/internal/" in m for m in found[os.getenv("CATALOG_CONTAINER", "bookstore-catalog-service")]), found
 
@@ -159,11 +171,14 @@ def test_error_body_carries_request_id(gw):
 
 
 def test_all_containers_healthy():
-    r = subprocess.run(["docker", "ps", "--filter", "name=bookstore-", "--format", "{{.Names}} {{.Status}}"], capture_output=True, text=True)
+    project = os.getenv("TEST_STACK_PREFIX")
+    target = f"label=com.docker.compose.project={project}" if project else "name=bookstore-"
+    r = subprocess.run(["docker", "ps", "-a", "--filter", target, "--format", "{{.Names}} {{.Status}}"],
+                       check=True, capture_output=True, text=True)
     rows = [l for l in r.stdout.splitlines() if l.strip()]
-    if not rows:
+    if not rows and not project:
         pytest.skip("stack not running")
-    assert all("(healthy)" in l for l in rows), rows
+    assert rows and all("(healthy)" in l for l in rows), rows
 
 
 def test_prometheus_http_metrics_have_no_identifiers():

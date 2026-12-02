@@ -106,37 +106,62 @@ async def cancel(db, order_id, *, actor_type: str, actor_id, reason_code: str | 
         allowed = CUSTOMER_CANCELLABLE if actor_type == "CUSTOMER" else ADMIN_CANCELLABLE
         if o["status"] not in allowed:
             raise ApiError(409, "NOT_CANCELLABLE", f"Không thể hủy đơn ở trạng thái {o['status']}", {"status": o["status"]})
-        was_confirmed = o["status"] in ("CONFIRMED", "PROCESSING")       # a shipment (and COD record) was requested
-        paid_vnpay = o["payment_method"] == "VNPAY" and o["counted_attempt_id"] is not None
         if actor_type == "CUSTOMER":
             code, text_note = "CUSTOMER_REQUEST", CUSTOMER_REASONS[reason_code] + (f": {note}" if note else "")
         else:
             code, text_note = "ADMIN_REQUEST", note
-        new_payment = "REFUND_PENDING" if paid_vnpay else "VOID"
-        old_status = o["status"]
-        o = dict((await db.execute(text(f"""UPDATE orders SET status = 'CANCELLED', cancel_reason_code = :c, cancel_note = :n,
-                                                     payment_status = :ps, updated_at = now()
-                                               WHERE id = :o AND status = :old RETURNING {ORDER_COLUMNS}"""),
-                                   {"c": code, "n": (text_note or "")[:500], "ps": new_payment, "o": str(order_id), "old": o["status"]})).mappings().one())
-        await db.execute(text("""INSERT INTO order_status_history (order_id, from_status, to_status, actor_type, actor_id, reason)
-                                 VALUES (:o, :f, 'CANCELLED', :a, :aid, :r)"""),
-                         {"o": str(order_id), "f": old_status, "a": actor_type, "aid": str(actor_id),
-                          "r": (text_note or "")[:500]})
-        await vouchers.release(db, order_id)                                   # once (conditional), BR-VOU-11
-        rid = await events.reservation_id(db, o)
-        await events.emit(db, order_id, "RELEASE_RESERVATION", "catalog", {"reservation_id": str(rid), "reason": "ORDER_CANCELLED"})
-        if was_confirmed:
-            await events.emit(db, order_id, "CANCEL_SHIPMENT", "shipping", {"order_id": str(order_id)})
-        if o["payment_method"] == "COD" and was_confirmed:
-            await events.emit(db, order_id, "CANCEL_COD", "payment", {"order_id": str(order_id), "reason": "ORDER_CANCELLED"})
-        if paid_vnpay:                                                         # BR-REF: request, never "refunded"
-            await db.execute(text("""INSERT INTO order_refund_requests (attempt_id, order_id, attempt_role, reason, amount)
-                                     VALUES (:a, :o, 'COUNTED', 'ORDER_CANCELLED', :amt) ON CONFLICT (attempt_id) DO NOTHING"""),
-                             {"a": o["counted_attempt_id"], "o": str(order_id), "amt": o["counted_attempt_amount"]})
-            await events.emit(db, order_id, "REQUEST_REFUND", "payment", {"attempt_id": str(o["counted_attempt_id"]), "order_id": str(order_id),
-                                                                          "role": "COUNTED", "reason": "ORDER_CANCELLED", "requested_by": actor_type})
-        await events.emit(db, order_id, "ORDER_CANCELLED", "notification", events.mail(o, "ORDER_CANCELLED"))
+        o = await cancel_locked(db, o, code, text_note, actor_type, actor_id)
     return order_view(o)
+
+
+async def request_refund(db, order, attempt_id, amount, role, reason, actor_type, actor_id=None, note=None):
+    """Record and enqueue an obligation only on the first request per attempt."""
+    order_id = order["id"]
+    inserted = (await db.execute(text("""
+        INSERT INTO order_refund_requests (attempt_id,order_id,attempt_role,reason,amount)
+        VALUES (:a,:o,:role,:reason,:amount) ON CONFLICT (attempt_id) DO NOTHING RETURNING attempt_id
+    """), {"a": attempt_id, "o": order_id, "role": role, "reason": reason, "amount": amount})).first()
+    if inserted is None:
+        return False
+    await events.emit(db, order_id, "REQUEST_REFUND", "payment", {
+        "attempt_id": str(attempt_id), "order_id": str(order_id), "role": role, "reason": reason,
+        "requested_by": actor_type, "requested_by_id": str(actor_id) if actor_id else None, "note": note,
+    })
+    mail = events.mail(order, "REFUND_REQUESTED")
+    mail["event_key"] += f":{attempt_id}"
+    mail["template_data"]["total"] = amount
+    await events.emit(db, order_id, "REFUND_REQUESTED", "notification", mail)
+    return True
+
+
+async def cancel_locked(db, order, code, note, actor_type, actor_id=None):
+    """Shared cancellation under the order lock, including UC30 expiry."""
+    order_id, old_status = order["id"], order["status"]
+    was_confirmed = old_status in ("CONFIRMED", "PROCESSING")
+    paid_vnpay = order["payment_method"] == "VNPAY" and order["counted_attempt_id"] is not None
+    description = (note or "")[:500]
+    row = (await db.execute(text(f"""
+        UPDATE orders SET status='CANCELLED',cancel_reason_code=:code,cancel_note=:note,
+          payment_status=:payment,updated_at=now()
+        WHERE id=:o AND status=:old RETURNING {ORDER_COLUMNS}
+    """), {"code": code, "note": description, "payment": "REFUND_PENDING" if paid_vnpay else "VOID",
+           "o": order_id, "old": old_status})).mappings().one()
+    await db.execute(text("""
+        INSERT INTO order_status_history (order_id,from_status,to_status,actor_type,actor_id,reason)
+        VALUES (:o,:old,'CANCELLED',:actor,:id,:reason)
+    """), {"o": order_id, "old": old_status, "actor": actor_type, "id": actor_id, "reason": description or code})
+    await vouchers.release(db, order_id)
+    rid = await events.reservation_id(db, row)
+    await events.emit(db, order_id, "RELEASE_RESERVATION", "catalog", {"reservation_id": str(rid), "reason": "ORDER_CANCELLED"})
+    if was_confirmed:
+        await events.emit(db, order_id, "CANCEL_SHIPMENT", "shipping", {"order_id": str(order_id)})
+    if row["payment_method"] == "COD" and was_confirmed:
+        await events.emit(db, order_id, "CANCEL_COD", "payment", {"order_id": str(order_id), "reason": "ORDER_CANCELLED"})
+    if paid_vnpay:
+        await request_refund(db, row, row["counted_attempt_id"], row["counted_attempt_amount"], "COUNTED",
+                             "ORDER_CANCELLED", actor_type, actor_id, description)
+    await events.emit(db, order_id, "ORDER_CANCELLED", "notification", events.mail(row, "ORDER_CANCELLED"))
+    return row
 
 
 async def start_processing(db, order_id, admin_id) -> dict:

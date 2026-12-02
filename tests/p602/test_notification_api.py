@@ -81,12 +81,17 @@ def test_allowed_sources_and_validation(ntf, internal_token):
     body = token_mail("src@test.bookstore3p.vn")
     r = ntf.post("/internal/notifications", json=body, headers=hdr(internal_token, "order-service"))
     assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_ALLOWED"             # Order cannot send token mails
-    # P6-04 changed this expectation (evidence: P6-04 report §12): ORDER_PLACED / ORDER_CANCELLED are now supported;
-    # payment, refund and shipment mails stay TYPE_NOT_SUPPORTED until P6-05/06.
-    later = {"event_key": "PAYMENT_CONFIRMED:BS1", "type": "PAYMENT_CONFIRMED", "recipient_email": "src@test.bookstore3p.vn"}
+    # D-51 adds the two request-stage payment mails. Completion still belongs to P6-06.
+    later = {"event_key": "REFUND_COMPLETED:BS1", "type": "REFUND_COMPLETED", "recipient_email": "src@test.bookstore3p.vn"}
     r = ntf.post("/internal/notifications", json=later, headers=hdr(internal_token, "order-service"))
     assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_SUPPORTED"
     code = f"BS{uuid.uuid4().hex[:8].upper()}"
+    for kind in ("PAYMENT_CONFIRMED", "REFUND_REQUESTED"):
+        mail = {"event_key": f"{kind}:{code}", "type": kind, "recipient_email": "src@test.bookstore3p.vn",
+                "template_data": {"order_code": code, "total": 218000, "payment_method": "VNPAY"}}
+        assert ntf.post("/internal/notifications", json=mail, headers=hdr(internal_token, "order-service")).status_code == 201
+        rejected = ntf.post("/internal/notifications", json=mail, headers=hdr(internal_token))
+        assert rejected.status_code == 422 and rejected.json()["error"]["code"] == "TYPE_NOT_ALLOWED"
     order_mail = {"event_key": f"ORDER_PLACED:{code}", "type": "ORDER_PLACED", "recipient_email": "src@test.bookstore3p.vn",
                   "recipient_name": "Khách", "template_data": {"order_code": code, "total": 218000, "payment_method": "COD"}}
     r = ntf.post("/internal/notifications", json=order_mail, headers=hdr(internal_token, "order-service"))

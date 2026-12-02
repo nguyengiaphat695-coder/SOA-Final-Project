@@ -1,127 +1,85 @@
-import httpx
+"""P6-05 IPN and Return contract through Gateway, with Shipping kept deferred."""
+from urllib.parse import urlsplit
+
 import pytest
 
-# P6-04: checkout creates the VNPay order (PENDING_PAYMENT, 30-minute deadline) but the payment link, return URL and IPN
-# belong to Payment S4/S5 in P6-05 ("Không triển khai toàn bộ VNPay trước P6-05"). strict=True: these tests must be
-# re-enabled, not silently pass, once P6-05 lands.
-pytestmark = pytest.mark.xfail(strict=True, reason="P6-05: VNPay payment link / return / IPN not implemented yet")
+from tests.p604.conftest import wait_until
+from tests.conftest import get_config
 
 
-def test_vnpay_invalid_signature_rejected(
-    http_client: httpx.Client,
-    customer_factory,
-    book_factory,
-    vnpay_order_factory,
-    vnpay_callback_builder,
-    shipping_address_hcm: dict[str, str],
-) -> None:
-    book = book_factory(stock_quantity=6)
-    cust = customer_factory()
-    _, cust_headers = cust
+def test_vnpay_invalid_signature_rejected(http_client, customer_factory, book_factory, vnpay_order_factory,
+                                          vnpay_callback_builder):
+    book, cust = book_factory(stock_quantity=6), customer_factory()
     order = vnpay_order_factory(cust, book["id"], 1)
-
-    bad_params = vnpay_callback_builder(order["payment_url"], "00", "00")
-    bad_params["vnp_SecureHash"] = "0" * 128
-
-    ret_res = http_client.get("/api/v1/payments/vnpay/return", params=bad_params)
-    assert ret_res.status_code == 400
-    assert ret_res.json()["error"]["code"] == "INVALID_SIGNATURE"
-
-    ipn_res = http_client.get("/api/v1/payments/vnpay/ipn", params=bad_params)
-    assert ipn_res.status_code == 200
-    assert ipn_res.json()["RspCode"] == "97"
-
-    ord_check = http_client.get(f"/api/v1/orders/{order['id']}", headers=cust_headers).json()
-    assert ord_check["status"] == "PENDING_PAYMENT"
+    bad = vnpay_callback_builder(order["payment_url"], "00", "00")
+    bad["vnp_SecureHash"] = "0" * 128
+    ret = http_client.get("/api/v1/payments/vnpay/return", params=bad)
+    assert ret.status_code == 400 and ret.json()["error"]["code"] == "INVALID_SIGNATURE"
+    ipn = http_client.get("/api/v1/payments/vnpay/ipn", params=bad)
+    assert ipn.status_code == 200 and ipn.json()["RspCode"] == "97"
+    detail = http_client.get(f"/api/v1/orders/{order['id']}", headers=cust[1]).json()["order"]
+    assert (detail["status"], detail["payment_status"]) == ("PENDING_PAYMENT", "UNPAID")
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 5
 
 
-def test_vnpay_ipn_success_creates_shipment_and_is_idempotent(
-    http_client: httpx.Client,
-    customer_factory,
-    book_factory,
-    vnpay_order_factory,
-    vnpay_callback_builder,
-    shipping_address_hcm: dict[str, str],
-) -> None:
-    book = book_factory(stock_quantity=6)
+@pytest.fixture
+def paid_vnpay(http_client, customer_factory, book_factory, vnpay_order_factory, vnpay_callback_builder):
     cust = customer_factory()
-    _, cust_headers = cust
+    order = vnpay_order_factory(cust, book_factory(stock_quantity=6)["id"], 1)
+    params = vnpay_callback_builder(order["payment_url"], "00", "00")
+    first = http_client.get("/api/v1/payments/vnpay/ipn", params=params)
+    assert first.status_code == 200 and first.json()["RspCode"] == "00"
+    oid, headers = order["id"], cust[1]
+    assert wait_until(lambda: http_client.get(f"/api/v1/orders/{oid}", headers=headers).json()["order"]["status"] == "CONFIRMED")
+    return oid, headers, params
+
+
+def test_vnpay_ipn_success_creates_shipment_command_and_is_idempotent(http_client, admin_headers, paid_vnpay):
+    oid, headers, params = paid_vnpay
+    for _ in range(9):
+        dup = http_client.get("/api/v1/payments/vnpay/ipn", params=params)
+        assert dup.status_code == 200 and dup.json()["RspCode"] == "02"
+    read = http_client.get("/api/v1/payments/vnpay/return", params=params)
+    assert read.status_code == 200 and read.json()["status"] == "PAID"
+    order = http_client.get(f"/api/v1/orders/{oid}", headers=headers).json()["order"]
+    assert order["status"] == "CONFIRMED" and order["payment_status"] == "PAID"
+    outbox = http_client.get(f"/api/v1/admin/orders/{oid}", headers=admin_headers).json()["outbox"]
+    assert [e["event_type"] for e in outbox] == ["ORDER_PLACED", "CREATE_SHIPMENT", "PAYMENT_CONFIRMED"]
+
+
+@pytest.mark.xfail(strict=True, reason="P6-06: Shipping consumes CREATE_SHIPMENT after VNPay confirmation")
+def test_vnpay_shipping_consumer_creates_ready_to_ship(http_client, paid_vnpay):
+    oid, headers, _ = paid_vnpay
+    shipment = http_client.get(f"/api/v1/shipments/by-order/{oid}", headers=headers)
+    assert shipment.status_code == 200
+    assert shipment.json()["status"] == "READY_TO_SHIP"
+
+
+def test_vnpay_return_url_success_is_read_only(http_client, customer_factory, book_factory, vnpay_order_factory,
+                                                vnpay_callback_builder, admin_headers):
+    book, cust = book_factory(stock_quantity=6), customer_factory()
     order = vnpay_order_factory(cust, book["id"], 1)
-
-    ok_params = vnpay_callback_builder(order["payment_url"], "00", "00")
-
-    ipn_first = http_client.get("/api/v1/payments/vnpay/ipn", params=ok_params)
-    assert ipn_first.status_code == 200
-    assert ipn_first.json()["RspCode"] == "00"
-
-    ord_after = http_client.get(f"/api/v1/orders/{order['id']}", headers=cust_headers).json()
-    assert ord_after["status"] == "CONFIRMED"
-    assert ord_after["payment_status"] == "PAID"
-
-    ship_after = http_client.get(f"/api/v1/shipments/order/{order['id']}", headers=cust_headers)
-    assert ship_after.status_code == 200
-    assert ship_after.json()["status"] == "READY_TO_SHIP"
-
-    ipn_dup = http_client.get("/api/v1/payments/vnpay/ipn", params=ok_params)
-    assert ipn_dup.status_code == 200
-    assert ipn_dup.json()["RspCode"] == "02"
-
-    ret_after = http_client.get("/api/v1/payments/vnpay/return", params=ok_params)
-    assert ret_after.status_code == 200
-    assert ret_after.json()["status"] == "PAID"
+    endpoint = urlsplit(order["payment_url"])._replace(query="", fragment="").geturl()
+    assert endpoint == get_config("VNPAY_PAYMENT_URL", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html")
+    params = vnpay_callback_builder(order["payment_url"], "00", "00")
+    ret = http_client.get("/api/v1/payments/vnpay/return", params=params)
+    assert ret.status_code == 200 and ret.json()["status"] == "PENDING"
+    after = http_client.get(f"/api/v1/admin/orders/{order['id']}", headers=admin_headers).json()
+    assert (after["order"]["status"], after["order"]["payment_status"]) == ("PENDING_PAYMENT", "UNPAID")
+    assert [r["event_type"] for r in after["outbox"]] == ["ORDER_PLACED"]
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 5
 
 
-def test_vnpay_return_url_success_confirms_order(
-    http_client: httpx.Client,
-    customer_factory,
-    book_factory,
-    vnpay_order_factory,
-    vnpay_callback_builder,
-    shipping_address_hcm: dict[str, str],
-) -> None:
-    book = book_factory(stock_quantity=6)
-    cust = customer_factory()
-    _, cust_headers = cust
-    order = vnpay_order_factory(cust, book["id"], 1)
-
-    ok_params = vnpay_callback_builder(order["payment_url"], "00", "00")
-    ret_res = http_client.get("/api/v1/payments/vnpay/return", params=ok_params)
-    assert ret_res.status_code == 200
-    assert ret_res.json()["status"] == "PAID"
-
-    ord_after = http_client.get(f"/api/v1/orders/{order['id']}", headers=cust_headers).json()
-    assert ord_after["status"] == "CONFIRMED"
-    assert ord_after["payment_status"] == "PAID"
-
-    ship_after = http_client.get(f"/api/v1/shipments/order/{order['id']}", headers=cust_headers)
-    assert ship_after.status_code == 200
-    assert ship_after.json()["status"] == "READY_TO_SHIP"
-
-
-def test_vnpay_failed_callback_cancels_order_and_releases_stock(
-    http_client: httpx.Client,
-    customer_factory,
-    book_factory,
-    vnpay_order_factory,
-    vnpay_callback_builder,
-    shipping_address_hcm: dict[str, str],
-) -> None:
-    book = book_factory(stock_quantity=5)
-    cust = customer_factory()
-    _, cust_headers = cust
+def test_vnpay_failed_callback_preserves_order_and_reservation(http_client, customer_factory, book_factory,
+                                                               vnpay_order_factory, vnpay_callback_builder):
+    book, cust = book_factory(stock_quantity=5), customer_factory()
     order = vnpay_order_factory(cust, book["id"], 2)
-
-    book_mid = http_client.get(f"/api/v1/books/{book['id']}").json()
-    assert book_mid["available"] == 3
-
-    fail_params = vnpay_callback_builder(order["payment_url"], "24", "02")
-    ipn_fail = http_client.get("/api/v1/payments/vnpay/ipn", params=fail_params)
-    assert ipn_fail.status_code == 200
-    assert ipn_fail.json()["RspCode"] == "00"
-
-    ord_final = http_client.get(f"/api/v1/orders/{order['id']}", headers=cust_headers).json()
-    assert ord_final["status"] == "CANCELLED"
-    assert ord_final["payment_status"] == "FAILED"
-
-    book_final = http_client.get(f"/api/v1/books/{book['id']}").json()
-    assert book_final["available"] == 5
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 3
+    params = vnpay_callback_builder(order["payment_url"], "24", "02")
+    ipn = http_client.get("/api/v1/payments/vnpay/ipn", params=params)
+    assert ipn.status_code == 200 and ipn.json()["RspCode"] == "00"
+    detail = http_client.get(f"/api/v1/orders/{order['id']}", headers=cust[1]).json()["order"]
+    assert (detail["status"], detail["payment_status"]) == ("PENDING_PAYMENT", "UNPAID")
+    paid = http_client.get(f"/api/v1/payments/orders/{order['id']}", headers=cust[1]).json()["attempts"]
+    assert len(paid) == 1 and paid[0]["status"] == "FAILED"
+    assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 3

@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass
 
 from app.config import get_settings
-from bookstore_shared.contracts import S1_BOOK_LOOKUP, S2_RESERVE_STOCK, S3_SHIPPING_QUOTE, S4_CREATE_ATTEMPT, S9_CHECKOUT_PROFILE
+from bookstore_shared.contracts import S1_BOOK_LOOKUP, S2_RESERVE_STOCK, S3_SHIPPING_QUOTE, S4_CREATE_ATTEMPT, S5_RECONCILE, S9_CHECKOUT_PROFILE
 from bookstore_shared.errors import ApiError
 from bookstore_shared.http_client import InternalClient
 
@@ -86,4 +86,10 @@ async def create_payment_attempt(order: dict, client_ip: str, request_key: str) 
     return await _call("payment-service", S4_CREATE_ATTEMPT, "POST", f"{s.payment_service_url}/internal/payment-attempts",
                        {"order_id": str(order["id"]), "order_code": order["order_code"], "user_id": str(order["user_id"]),
                         "amount": order["total_amount"], "order_deadline_at": order["payment_deadline_at"].isoformat(),
-                        "client_ip": client_ip, "request_key": request_key})
+                        "client_ip": client_ip, "request_key": request_key, "order_open": order["status"] == "PENDING_PAYMENT"})
+
+
+async def reconcile_payment(order_id: uuid.UUID) -> Answer:
+    s = get_settings()
+    return await _call("payment-service", S5_RECONCILE, "POST", f"{s.payment_service_url}/internal/payment-attempts/reconcile",
+                       {"order_id": str(order_id)})

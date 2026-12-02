@@ -118,6 +118,7 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       # P6-04: VNPay checkout opens in P6-05; payment/shipping consumers of the outbox open in P6-05/P6-06.
       VNPAY_CHECKOUT_ENABLED: ${VNPAY_CHECKOUT_ENABLED:-false}
+      PAYMENT_EXPIRY_ENABLED: ${PAYMENT_EXPIRY_ENABLED:-false}
       OUTBOX_DESTINATIONS: ${ORDER_OUTBOX_DESTINATIONS:-catalog,notification}
       OUTBOX_ALLOW_DISABLED_CONSUMERS: ${ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS:-false}
       RECOVERY_THRESHOLD_S: ${ORDER_RECOVERY_THRESHOLD_S:-120}
@@ -172,6 +173,7 @@ services:
     environment:
       SERVICE_NAME: payment-service
       SERVICE_PORT: 8005
+      MIGRATION_EXPECTED_DB: ${PAYMENT_DB_NAME:-payment_db}
       DATABASE_URL: postgresql+asyncpg://${PAYMENT_DB_USER:-payment_user}:${PAYMENT_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${PAYMENT_DB_NAME:-payment_db}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
@@ -181,6 +183,11 @@ services:
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_QUERY_URL: ${VNPAY_QUERY_URL:-https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      VNPAY_QUERYDR_IP_ADDR: ${VNPAY_QUERYDR_IP_ADDR:-127.0.0.1}
+      VNPAY_QUERYDR_TRUSTED: ${VNPAY_QUERYDR_TRUSTED:-false}
+      # The isolated test overlay explicitly overrides this for the QueryDR mock.
+      PAYMENT_TEST_PROFILE: "false"
       VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-${PUBLIC_BASE_URL:-http://localhost:8080}/payment-result.html}
       VNPAY_IPN_URL: ${VNPAY_IPN_URL:-${PUBLIC_BASE_URL:-http://localhost:8080}/api/v1/payments/vnpay/ipn}
     depends_on:

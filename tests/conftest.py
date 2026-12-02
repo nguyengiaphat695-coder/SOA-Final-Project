@@ -6,6 +6,7 @@ import secrets
 import time
 import urllib.parse
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 import httpx
@@ -14,7 +15,12 @@ import pytest
 
 def load_env_defaults() -> dict[str, str]:
     values: dict[str, str] = {}
-    env_path = Path(os.getenv("TEST_ENV_FILE") or Path(__file__).resolve().parent.parent / ".env")
+    test_file = os.getenv("TEST_ENV_FILE")
+    if not test_file:
+        return values
+    env_path = Path(test_file)
+    if env_path.name in {".env", ".env.demo"}:
+        raise RuntimeError("Set TEST_ENV_FILE to an isolated test configuration")
     if not env_path.exists():
         return values
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
@@ -58,8 +64,8 @@ def gateway_url() -> str:
 @pytest.fixture(scope="session")
 def vnpay_secret() -> str:
     secret = get_config("VNPAY_HASH_SECRET", "")
-    if not secret or secret.upper().startswith("YOUR_"):
-        pytest.skip("VNPAY_HASH_SECRET chua duoc cau hinh")
+    if not secret.startswith("TESTONLY"):
+        pytest.fail("VNPAY_HASH_SECRET must be a TESTONLY value on the isolated test stack")
     return secret
 
 
@@ -233,7 +239,7 @@ def book_factory(
 
 @pytest.fixture(scope="session")
 def vnpay_order_factory(http_client: httpx.Client, place_order) -> Callable[..., dict]:
-    """P6-04 checkout flow. The payment link needs Payment S4 (P6-05); until then the VNPay tests are xfail(strict)."""
+    """Checkout through Gateway with the isolated Payment service."""
 
     def _create(cust: tuple[dict, dict[str, str]], book_id: str, quantity: int, shipping_address: dict | None = None) -> dict:
         user, cust_headers = cust
@@ -244,7 +250,7 @@ def vnpay_order_factory(http_client: httpx.Client, place_order) -> Callable[...,
         order = dict(order_res.json())
         order["id"] = order["order_id"]
         assert order["status"] == "PENDING_PAYMENT"
-        assert order["payment_url"], "P6-05: chua co lien ket thanh toan VNPay (Payment S4)"
+        assert order["payment_url"], "Payment S4 did not return a link"
         return order
 
     return _create
@@ -261,9 +267,9 @@ def vnpay_callback_builder(vnpay_secret: str) -> Callable[[str, str, str], dict[
             "vnp_BankTranNo": f"VNP{uuid.uuid4().hex[:8].upper()}",
             "vnp_CardType": "ATM",
             "vnp_OrderInfo": base["vnp_OrderInfo"],
-            "vnp_PayDate": "20261126185500",
+            "vnp_PayDate": datetime.now(timezone(timedelta(hours=7))).strftime("%Y%m%d%H%M%S"),
             "vnp_ResponseCode": response_code,
-            "vnp_TransactionNo": f"14{uuid.uuid4().int % 1000000:06d}",
+            "vnp_TransactionNo": str(uuid.uuid4().int % 10**17 + 1),
             "vnp_TransactionStatus": txn_status,
             "vnp_TxnRef": base["vnp_TxnRef"],
         }

@@ -30,8 +30,9 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        fields = [{"loc": item["loc"], "type": item["type"]} for item in exc.errors()]
         return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                            content=error_body("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", exc.errors(), exc.errors()))
+                            content=error_body("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", fields, fields))
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:

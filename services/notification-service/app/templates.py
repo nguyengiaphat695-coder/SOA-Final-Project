@@ -1,5 +1,5 @@
 """Mail bodies. P6-02: account mails (EMAIL_VERIFICATION, PASSWORD_RESET). P6-04: ORDER_PLACED, ORDER_CANCELLED.
-Other order mails (PAYMENT_CONFIRMED, REFUND_*, SHIPMENT_HANDED_OVER) are enabled with their phases (P6-05/P6-06).
+P6-05 adds PAYMENT_CONFIRMED and REFUND_REQUESTED.
 
 BR-NTF-10: no password, full address or phone number in any mail.
 """
@@ -8,7 +8,8 @@ import html
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate
 
-SUPPORTED = {"EMAIL_VERIFICATION", "PASSWORD_RESET", "ORDER_PLACED", "ORDER_CANCELLED"}
+SUPPORTED = {"EMAIL_VERIFICATION", "PASSWORD_RESET", "ORDER_PLACED", "ORDER_CANCELLED",
+             "PAYMENT_CONFIRMED", "REFUND_REQUESTED"}
 TOKEN_TYPES = {"EMAIL_VERIFICATION", "PASSWORD_RESET"}
 
 
@@ -61,6 +62,14 @@ def _order_content(ntf_type: str, name: str, data: dict) -> tuple[str, str, str]
         intro = f"Cảm ơn bạn đã đặt hàng. Đơn {code} đã được ghi nhận với trạng thái: {status}."
         extra = ("Đơn thanh toán khi nhận hàng (COD): bạn trả tiền cho người giao hàng." if data.get("payment_method") == "COD"
                  else "Vui lòng hoàn tất thanh toán trong thời hạn để giữ đơn.")
+    elif ntf_type == "PAYMENT_CONFIRMED":
+        subject = f"BookStore3P - Đã xác nhận thanh toán đơn {code}"
+        intro = f"BookStore3P đã xác nhận thanh toán VNPay cho đơn {code}."
+        extra = ""
+    elif ntf_type == "REFUND_REQUESTED":
+        subject = f"BookStore3P - Yêu cầu hoàn tiền cho đơn {code}"
+        intro = f"BookStore3P đã ghi nhận yêu cầu hoàn tiền (mô phỏng) cho đơn {code}."
+        extra = "Yêu cầu này chưa chuyển tiền."
     else:
         subject = f"BookStore3P - Đơn hàng {code} đã hủy"
         intro = f"Đơn {code} đã được hủy."

@@ -1,4 +1,5 @@
 """UC13 / UC14 / UC21 (part): history, list visibility, cancellation matrix, refund REQUEST (never a refund done)."""
+from tests.conftest import parse_vnpay_payment_url
 from tests.p604.conftest import add, available, body_from, outbox, place, post_order, preview, reservation, wait_until
 
 
@@ -66,7 +67,8 @@ def test_ac_ord_03_and_unpaid_vnpay_cancel(gw, admin, shopper, make_book, order_
     add(gw, s, book["id"], 1)
     r, _ = place(gw, s, method="VNPAY")
     oid = r.json()["order_id"]
-    assert r.json()["status"] == "PENDING_PAYMENT" and r.json()["payment_url"] is None            # S4 is P6-05 (BR-CHK-07)
+    assert r.json()["status"] == "PENDING_PAYMENT"
+    assert parse_vnpay_payment_url(r.json()["payment_url"])["vnp_TxnRef"].startswith("BS3P")
     sp = gw.post(f"/api/v1/admin/orders/{oid}/start-processing", headers=admin)
     assert sp.status_code == 409 and sp.json()["error"]["code"] == "NOT_PAID"                     # AC-ORD-03
     c = gw.post(f"/api/v1/orders/{oid}/cancel", headers=s.headers, json={"reason_code": "OTHER", "note": "đổi phương thức"})
@@ -78,9 +80,8 @@ def test_ac_ord_03_and_unpaid_vnpay_cancel(gw, admin, shopper, make_book, order_
         "CUSTOMER_REQUEST", "Lý do khác: đổi phương thức")
 
 
-def test_ac_can_02_paid_vnpay_cancel_requests_refund_only(gw, shopper, make_book, make_voucher, order_db):
-    """PAID is produced by Payment in P6-05; here it is simulated by SQL on the TEST stack (counted attempt = total).
-    The cancellation records a refund REQUEST and a REQUEST_REFUND command; it never records the refund as done."""
+def test_ac_can_02_paid_vnpay_cancel_requests_refund_only(gw, shopper, make_book, make_voucher, order_db, vnpay_callback_builder):
+    """The cancellation records a refund obligation and dispatches it to Payment."""
     s = shopper()
     book = make_book(stock=5, price=200000)
     add(gw, s, book["id"], 1)
@@ -88,15 +89,15 @@ def test_ac_can_02_paid_vnpay_cancel_requests_refund_only(gw, shopper, make_book
     r, _ = place(gw, s, method="VNPAY", voucher=v["code"])
     oid, total = r.json()["order_id"], r.json()["total"]
     assert total == 200000 - 20000 + 18000
-    order_db.all("""UPDATE orders SET status = 'CONFIRMED', payment_status = 'PAID', counted_attempt_id = gen_random_uuid(),
-                           counted_attempt_amount = total_amount WHERE id = %(o)s RETURNING id""", {"o": oid})
+    paid = vnpay_callback_builder(r.json()["payment_url"], "00", "00")
+    assert gw.get("/api/v1/payments/vnpay/ipn", params=paid).json()["RspCode"] == "00"
+    assert wait_until(lambda: order_db.one("SELECT payment_status FROM orders WHERE id=%(o)s", {"o": oid}) == ("PAID",))
     c = gw.post(f"/api/v1/orders/{oid}/cancel", headers=s.headers, json={"reason_code": "CHANGED_MIND"})
     assert c.status_code == 200 and c.json()["status"] == "CANCELLED" and c.json()["payment_status"] == "REFUND_PENDING"
     req = order_db.all("SELECT attempt_role, reason, amount, status, completed_at FROM order_refund_requests WHERE order_id = %(o)s", {"o": oid})
     assert len(req) == 1 and req[0][2] == total and req[0][3] == "REQUESTED" and req[0][4] is None   # AC-VOU-05: amount after discount
     assert order_db.one("SELECT status FROM voucher_redemptions WHERE order_id = %(o)s", {"o": oid}) == ("RELEASED",)
-    ev = {e[1]: e for e in outbox(order_db, oid)}
-    assert ev["REQUEST_REFUND"][3] == "PENDING" and ev["REQUEST_REFUND"][5].startswith("AWAITING_CONSUMER")
+    assert wait_until(lambda: next(e for e in outbox(order_db, oid) if e[1] == "REQUEST_REFUND")[3] == "DISPATCHED")
     assert wait_until(lambda: available(gw, book["id"]) == 5)
     d = gw.get(f"/api/v1/orders/{oid}", headers=s.headers).json()
     assert d["refund_requests"][0]["status"] == "REQUESTED"
@@ -107,7 +108,7 @@ def test_admin_summary_shows_parked_backlog(gw, admin, shopper):
     assert r.status_code == 200
     body = r.json()
     assert body["orders_by_status"].get("CONFIRMED", 0) >= 1
-    assert body["outbox_pending"]["payment"]["count"] >= 1 and body["outbox_pending"]["shipping"]["count"] >= 1
+    assert body["outbox_pending"]["shipping"]["count"] >= 1
     assert gw.get("/api/v1/admin/orders/summary", headers=shopper().headers).status_code == 403
 
 

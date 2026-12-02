@@ -4,8 +4,12 @@ Quyết định (Architect, 01/12/2026, cập nhật O-04 / BR-NTF-11): dùng **
 ngoại lệ chỉ cho **môi trường demo có kiểm soát**. Địa chỉ và App Password **chỉ** nằm trong file env của môi trường demo
 (không commit), và **chỉ** truyền vào `notification-service`. Mailpit chỉ dùng cho test tự động (profile `test`).
 
-Tài liệu này do nhóm phát triển viết và đối chiếu với `docker-compose.yml` ở P6-04. **Chưa ai chạy Gmail thật**: AC-NTF-03
-vẫn là NOT VERIFIED cho tới khi chủ dự án làm mục 4 và lưu bằng chứng.
+Tài liệu này do nhóm phát triển viết và đối chiếu với `docker-compose.yml` ở P6-04.
+
+**Kết quả chạy thật (human operator, 01/12/2026, stack `bs3p-demo`, localhost):** G-01, G-03, G-04a, G-04b, G-05 PASS; G-02/G-02b
+PASS với hai sai khác so với bảng mục 4: dùng **quên mật khẩu** thay cho đăng ký tài khoản thứ hai, và lỗi quan sát được là
+`SMTPServerDisconnected`, không phải `SMTP 535`. Chi tiết và phạm vi bằng chứng: [`PROGRESS.md`](PROGRESS.md) mục 5. Phần công khai
+(ngrok, thiết bị khác) vẫn thuộc P6-10.
 
 ## 0. Năm điều không làm
 
@@ -79,21 +83,33 @@ Mở **cửa sổ PowerShell mới** tại thư mục gốc dự án.
 
 2. Tìm cả container đang chạy và đã dừng. Xác nhận project, thư mục, file Compose theo thứ tự và file env của stack cũ từ nhãn. Compose 5.6.1 của stack `bs3p-p604` ghi đủ các nhãn sau.
 
+   **PowerShell 5.1:** khi truyền tham số cho chương trình ngoài như `docker`, Windows PowerShell 5.1 **bỏ mất** dấu `"` nằm trong chuỗi. Vì vậy template dạng `'{{.Label "com.docker.compose.project"}}'` tới Docker thành `{{.Label com.docker.compose.project}}` và báo lỗi. Ghi nhận này đến từ máy human operator. Cách truyền tham số đã được kiểm lại trên Windows PowerShell 5.1.26100 bằng một chương trình in tham số, không chạy Docker. Hướng dẫn dưới đây đọc nhãn qua JSON nên không cần dấu `"` trong template. Hàm `Get-ComposeLabel` đã được thử trên PowerShell 5.1 với JSON mẫu có cấu trúc giống `docker inspect`; chưa chạy với Docker thật. Nếu vẫn muốn dùng template trên PowerShell 5.1, phải viết `\"` bên trong chuỗi, ví dụ `'{{.Label \"com.docker.compose.project\"}}'`. Không dùng dạng `\"` trên PowerShell 7.3 trở lên.
+
    ```powershell
-   docker ps -a --filter 'name=bookstore-' --format '{{.Names}} {{.Label "com.docker.compose.project"}}'
-   docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' bookstore-api-gateway
-   docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' bookstore-api-gateway
-   docker inspect -f '{{index .Config.Labels "com.docker.compose.project.environment_file"}}' bookstore-api-gateway
+   function Get-ComposeLabel {
+       param([string]$Container, [string]$Key)
+       $raw = (docker inspect $Container) -join "`n"
+       if ($LASTEXITCODE -ne 0 -or -not $raw) { return $null }
+       $info = $raw | ConvertFrom-Json
+       if (-not $info) { return $null }
+       return $info[0].Config.Labels.$Key
+   }
+   docker ps -a --filter 'name=bookstore-' --format '{{.Names}}' | ForEach-Object {
+       '{0} {1}' -f $_, (Get-ComposeLabel $_ 'com.docker.compose.project')
+   }
+   Get-ComposeLabel 'bookstore-api-gateway' 'com.docker.compose.project.working_dir'
+   Get-ComposeLabel 'bookstore-api-gateway' 'com.docker.compose.project.config_files'
+   Get-ComposeLabel 'bookstore-api-gateway' 'com.docker.compose.project.environment_file'
    ```
 
-   Nếu có stack cũ, lấy cấu hình từ container Gateway của project vừa xác minh. Nếu Gateway đã bị gỡ, chọn tên container còn lại thuộc chính project đó. Giữ đúng thứ tự file, gồm mọi override cổng và volume. Nếu nhãn hoặc file thiếu, lấy lại thông tin từ lệnh đã tạo stack cũ trước khi chạy `down`.
+   Nếu có stack cũ, lấy cấu hình từ container Gateway của project vừa xác minh. Nếu Gateway đã bị gỡ, chọn tên container còn lại thuộc chính project đó. Giữ đúng thứ tự file, gồm mọi override cổng và volume. Nếu nhãn hoặc file thiếu, lấy lại thông tin từ lệnh đã tạo stack cũ trước khi chạy `down`. Đoạn dưới dùng hàm `Get-ComposeLabel` vừa khai báo, nên chạy trong cùng cửa sổ PowerShell.
 
    ```powershell
    $oldRef = 'bookstore-api-gateway'
-   $oldProject = docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' $oldRef
-   $oldDir = docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' $oldRef
-   $oldFiles = (docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' $oldRef) -split ','
-   $oldEnv = docker inspect -f '{{index .Config.Labels "com.docker.compose.project.environment_file"}}' $oldRef
+   $oldProject = Get-ComposeLabel $oldRef 'com.docker.compose.project'
+   $oldDir = Get-ComposeLabel $oldRef 'com.docker.compose.project.working_dir'
+   $oldFiles = (Get-ComposeLabel $oldRef 'com.docker.compose.project.config_files') -split ','
+   $oldEnv = Get-ComposeLabel $oldRef 'com.docker.compose.project.environment_file'
    if (-not $oldProject -or -not $oldDir -or -not $oldEnv -or -not ($oldFiles | Where-Object { $_ })) {
        throw 'Dùng lệnh khởi động gốc để xác minh metadata còn thiếu.'
    }
@@ -108,7 +124,9 @@ Mở **cửa sổ PowerShell mới** tại thư mục gốc dự án.
    if ($LASTEXITCODE -ne 0) { throw 'Cấu hình stack cũ chưa hợp lệ.' }
    docker compose @oldCompose --profile '*' down
    if ($LASTEXITCODE -ne 0) { throw 'Chưa giải phóng stack cũ.' }
-   docker ps -a --filter 'name=bookstore-' --format '{{.Names}} {{.Label "com.docker.compose.project"}}'
+   docker ps -a --filter 'name=bookstore-' --format '{{.Names}}' | ForEach-Object {
+       '{0} {1}' -f $_, (Get-ComposeLabel $_ 'com.docker.compose.project')
+   }
    ```
 
    Giữ toàn bộ volume, tuyệt đối không thêm `-v`. Chỉ tiếp tục khi đã giải phóng các tên container dùng chung. Lưu thông tin cấu hình cũ để khởi động lại đúng project sau buổi demo.
@@ -179,3 +197,7 @@ docker compose -p bs3p-demo --env-file .env.demo -f docker-compose.yml down
 ```
 
 Lệnh giữ volume demo để dùng lại. Khi quay về test, dựng lại stack cũ với project, các file cấu hình và profile ban đầu. Bật Mailpit và opt-in D-47 trên profile P6-04 tương ứng trước khi chạy kiểm thử. Xóa hoặc thu hồi App Password khi không còn nhu cầu demo.
+
+## 6. Bằng chứng Gmail qua HTTPS tại P6-05
+
+Ngày 02/12/2026, operator nhận email xác thực, hoàn thành xác thực qua HTTPS và nhận email xác nhận thanh toán VNPay cho `BS20261201-QWARVL`. Notification ghi `SENT` cho `EMAIL_VERIFICATION` và `PAYMENT_CONFIRMED`. Runtime xác nhận Gmail SMTP cổng 587 và STARTTLS. Full regression dùng Mailpit. Phạm vi thiết bị và tình huống bổ sung theo cổng P6-10. [Báo cáo nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md)

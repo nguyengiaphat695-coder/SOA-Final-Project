@@ -115,7 +115,7 @@ Tác nhân Use Case là **vai trò**; ma trận quyền (mục 4) xét theo **tr
 | 8 | BR-PRC-04 (audit) Giá giảm có xác nhận lại | Architect ghi "giá từng dòng hoặc phí vận chuyển **thay đổi** đều phải xác nhận lại" | **Đã giải quyết:** Architect xác nhận cả tăng và giảm đều phải xác nhận lại (O-03) |
 | 9 | Hạn JWT sau đặt lại mật khẩu | Access token 15 phút; vô hiệu phiên cũ bằng cơ chế phù hợp, không tuyên bố thu hồi nếu chưa thiết kế | **Đã giải quyết:** access 15 phút, refresh 7 ngày, xoay vòng, thu hồi; access cũ còn tối đa 15 phút (O-02) |
 | 10 | Tài khoản Gmail | Gmail riêng của BookStore3P, gửi tới email đã xác minh của khách | **Đã giải quyết:** chủ dự án chuẩn bị Gmail ở giai đoạn tích hợp; người nhận là email thật đã xác minh của khách (O-04) |
-| 11 | Công nghệ seminar | Ghi UNKNOWN | **UNKNOWN** → O-05 |
+| 11 | Công nghệ seminar | Ghi UNKNOWN | **Đã xác nhận** → O-05: VNPay Sandbox với Python/FastAPI (human operator xác nhận; tham khảo `FogzxJE/vnpay-sandbox-python`) |
 | 12 | Quyền repo cho giảng viên | Giữ Private; cấp quyền khi chủ dự án đồng ý hoặc có yêu cầu | **Đã giải quyết** |
 
 ### 2.2. Danh sách quyết định cuối cùng
@@ -170,6 +170,18 @@ Tác nhân Use Case là **vai trò**; ma trận quyền (mục 4) xét theo **tr
 | D-46 | Token trong fragment của liên kết; bỏ qua và xóa sự kiện thư chứa token đã hết hạn; nêu rõ giới hạn hủy thư | Design Review Gate 2.6 | BR-NTF-15, BR-OBX-07 |
 | D-47 | FIFO toàn đơn giữa các consumer đang bật trong triển khai Order chuyển tiếp, theo opt-in | Design Review Gate §0.1 | BR-OBX-02/08 |
 | D-48 | Backfill hạn VNPay legacy từ `created_at` và đối soát kết quả chưa rõ trước job hết hạn | Design Review Gate §0.1 | BR-MIG-04, BR-RCN |
+| D-49 | Hợp đồng S5 hợp nhất: `attempt_id`, số tiền, căn cứ, `paid_attempt_id` chỉ trỏ lần thử `PAID` đủ điều kiện tính | Design Review Gate §0.2 (APPROVED WITH CORRECTIONS) | BR-RCN-06, BR-PAY-15 |
+| D-50 | Consumer COD tạo/hủy chuyển sang P6-05; chỉ bật đích `payment` khi đủ ba tuyến | Design Review Gate §0.2 (APPROVED) | BR-COD-01/04, BR-OBX-04 |
+| D-51 | Thư `PAYMENT_CONFIRMED`, `REFUND_REQUESTED` ở P6-05 | Design Review Gate §0.2 (APPROVED) | BR-NTF-01, BR-REF-08 |
+| D-52 | Lưu trữ `payment_db` legacy chỉ đọc; từ chối downgrade làm mất dữ liệu mới | Design Review Gate §0.2 (APPROVED WITH CONDITIONS) | BR-MIG-04 |
+| D-53 | Payment dùng Alembic và migration guard, bỏ `create_all` | Design Review Gate §0.2 (APPROVED) | BR-MIG-02/05 |
+| D-54 | Idempotency S4 bằng ánh xạ bền vững `request_key` → lần thử | Design Review Gate §0.2 (**APPROVED**) | BR-PAY-02 |
+| D-55 | QueryDR: cờ tin cậy, xác minh đầy đủ, giới hạn tần suất an toàn, ngân sách trong S5 | Design Review Gate §0.2 (APPROVED WITH CONDITIONS) | BR-RCN-01/02/09 |
+| D-56 | Hết hạn: S5 lỗi, `PAYMENT_UNCONFIRMED`/`PAYMENT_EXPIRED` | Design Review Gate §0.2 (APPROVED WITH CONDITIONS) | BR-RCN-06 |
+| D-57 | Thanh toán legacy và cờ bật job hết hạn | Design Review Gate §0.2 (APPROVED WITH CONDITIONS) | BR-MIG-04, D-48 |
+| D-58 | Quy tắc bằng chứng thanh toán (callback, merchant, mã, `vnp_TransactionNo`, `vnp_PayDate`, thứ tự muộn, namespace `vnp_TxnRef`) | Design Review Gate §0.2 (APPROVED, gồm chính sách mã 99) | BR-PAY-06/07/08 |
+| D-59 | Kiểm thử P6-05: XFAIL, thời gian, vector ký độc lập, mock không phải VNPay | Design Review Gate §0.2 (APPROVED) | — |
+| D-60 | Bên nhận không đòi `aggregate_seq` liên tục; sửa tối thiểu frontend Payment | Design Review Gate §0.2 (APPROVED) | BR-OBX-02/03 |
 
 ### 2.3. Trạng thái các vấn đề mở
 
@@ -179,7 +191,7 @@ Tác nhân Use Case là **vai trò**; ma trận quyền (mục 4) xét theo **tr
 | O-02 | Vô hiệu phiên khi đặt lại mật khẩu | **Duyệt** | BR-AUTH-06/07 | — |
 | O-03 | Giá giảm có xác nhận lại | **Duyệt:** cả tăng và giảm | BR-PRC-02 | — |
 | O-04 | Tài khoản Gmail | **Duyệt:** chủ dự án chuẩn bị ở giai đoạn tích hợp. **Cập nhật 01/12/2026 (Architect, đóng P6-02):** chấp thuận ngoại lệ dùng Gmail cá nhân do chủ dự án chọn, chỉ cho demo có kiểm soát; địa chỉ và App Password chỉ trong `.env` (`GMAIL_SMTP_SETUP.md`) | BR-NTF-11 | Phase 06 |
-| O-05 | Công nghệ seminar | **UNKNOWN** cho đến khi có thông tin chính thức | — | — |
+| O-05 | Công nghệ seminar | **Đã xác nhận:** VNPay Sandbox với Python/FastAPI (human operator xác nhận; tham khảo `FogzxJE/vnpay-sandbox-python`). `VNPAY_TMN_CODE`/`VNPAY_HASH_SECRET` do operator giữ cục bộ; hiệu lực credentials và cấu hình provider **NOT VERIFIED** | — | — |
 | O-06 | Chữ ký `querydr` | **Kiểm chứng ở giai đoạn thiết kế tích hợp; chưa có credentials sandbox thì ghi NOT VERIFIED, không dùng kết quả giả làm bằng chứng.** Đã đối chiếu tài liệu: trang phiên bản/thuật toán của VNPay chỉ định HMAC-SHA512 cho phiên bản 2.1.0; trang QueryDR chỉ ghi `hashWithSecureType` và chuỗi dữ liệu nối bằng `\|` | BR-RCN-09 | Kiểm bằng một lần gọi sandbox trước khi thiết kế API chi tiết (Phase 05) và triển khai |
 | O-07 | Voucher khi hoàn sau bàn giao | **Duyệt:** không trả lượt | BR-VOU-11/12 | — |
 | O-08 | Ngưỡng miễn phí vận chuyển | **Duyệt:** sau giảm giá | BR-VOU-05 | — |
@@ -189,7 +201,7 @@ Tác nhân Use Case là **vai trò**; ma trận quyền (mục 4) xét theo **tr
 | O-12 | Mức ưu tiên các mục không có trong danh sách O-10 | **Duyệt:** MUST gửi lại thư xác minh, nhập kho có chứng từ; SHOULD đổi mật khẩu, chỉ số nghiệp vụ Grafana, theo dõi và gửi lại thư lỗi; COULD hình thức bìa/ngôn ngữ/kích thước; OUT hoàn tiền qua API VNPay | 3, 15.1 | — |
 | O-13 | Kiểm quyền đánh giá | **Duyệt:** giữ gọi đồng bộ qua Order, không tạo service mới | BR-REV-01 | — |
 
-**Không còn quyết định nào chặn Phase 03, 04.** Còn mở: O-06 (kiểm chứng ở thiết kế tích hợp), O-04 (Phase 06), O-05 (UNKNOWN). O-11 đã chốt ở Phase 04.
+**Không còn quyết định nào chặn Phase 03, 04.** Còn mở: O-06 (kiểm chứng ở thiết kế tích hợp), O-04 (Phase 06). O-05 đã xác nhận công nghệ, credentials Seminar NOT VERIFIED. O-11 đã chốt ở Phase 04.
 
 ---
 
@@ -525,13 +537,13 @@ Backend từng service kiểm quyền, lấy `user_id` và vai trò từ JWT. V�
 | Mã | Quy tắc |
 |---|---|
 | BR-PAY-01 | Một đơn VNPay có 0..N **lần thử**; mỗi lần thử có `txn_ref` duy nhất toàn hệ thống, số tiền = tổng tiền đơn, thời điểm tạo, thời điểm hết hạn |
-| BR-PAY-02 | **Tạo lần thử** khi: đơn `PENDING_PAYMENT`; còn ≥ 2 phút trước hạn đơn; tổng ≥ 5.000 VND; **không có lần thử nào `PENDING` hoặc `UNCERTAIN`**. Nếu đang có lần thử `PENDING` còn hạn → trả lại đúng liên kết cũ, không tạo mới |
+| BR-PAY-02 | **Tạo lần thử** khi: đơn `PENDING_PAYMENT`; còn ≥ 2 phút trước hạn đơn; tổng ≥ 5.000 VND; **không có lần thử nào `PENDING` hoặc `UNCERTAIN`**; **không có lần thử nào đã ghi nhận tiền** (`PAID`, `REFUND_PENDING`, `REFUNDED`, D-58). Nếu đang có lần thử `PENDING` còn hạn → trả lại đúng liên kết cũ, không tạo mới. Lần thử `PENDING` đã quá hạn mà chưa đối soát → chưa tạo mới (`409 PAYMENT_UNDER_RECONCILIATION`). **Idempotency (D-54, APPROVED):** gửi lại **cùng** khóa yêu cầu với cùng nội dung luôn trả về **cùng** lần thử với trạng thái hiện tại, kể cả khi lần thử đó đã `FAILED`/`EXPIRED`/`PAID`, không bao giờ tạo giao dịch mới; chỉ yêu cầu mới của khách (khóa mới) mới được tạo lần thử mới; mâu thuẫn chưa giải quyết ở lần thử đóng đưa đơn vào đối soát; chỉ trả URL nếu đơn còn mở, trong hạn, chưa có bằng chứng nhận tiền và chính lần thử được trả còn đủ điều kiện; frontend giữ khóa cho retry kỹ thuật; cùng khóa khác nội dung → `409 IDEMPOTENCY_CONFLICT` |
 | BR-PAY-03 | **Mốc thời gian** (T0 = lúc đơn vào `PENDING_PAYMENT`): hạn thanh toán của đơn **T0 + 30 phút**; mỗi lần thử hết hạn tại min(lúc tạo + **15 phút**, T0 + 30), gửi VNPay qua `vnp_ExpireDate`; lần thử mới chỉ tạo trước **T0 + 28**; **ân hạn đối soát** từ T0 + 30 đến **T0 + 35**, lúc đó đơn được chốt (BR-RCN-06). Thanh toán lại không gia hạn đơn hay giữ kho (bảng 6.11) |
-| BR-PAY-04 | Liên kết thanh toán dùng domain `sandbox.vnpayment.vn` theo tài liệu VNPay (sửa lỗi PAY-1) |
+| BR-PAY-04 | Payment chỉ nhận cấu hình PAY bằng một trong hai URL chính xác `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` và `https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html`. Dùng URL VNPay cấp cho merchant. Cấu hình QueryDR độc lập (D-58) |
 | BR-PAY-05 | **Return URL** chỉ kiểm chữ ký và **đọc** trạng thái lần thử để hiển thị. Không đổi lần thử, đơn hay kho. Nếu lần thử còn `PENDING`, trang hiển thị "đang xác nhận", hỏi lại định kỳ và có thể kích hoạt một truy vấn (BR-RCN-01) |
-| BR-PAY-06 | **IPN** (căn cứ cập nhật): kiểm chữ ký → sai trả `97`; tìm lần thử theo `vnp_TxnRef` → không có trả `01`; kiểm `vnp_Amount` = số tiền × 100 → sai trả `04`; mọi IPN được ghi nhật ký |
-| BR-PAY-07 | IPN cho lần thử `PENDING`/`UNCERTAIN`: `vnp_ResponseCode` = `00` **và** `vnp_TransactionStatus` = `00` → `PAID`; một trong hai mã là `07` (VNPay: trừ tiền thành công, giao dịch bị nghi ngờ) → `UNCERTAIN`, chuyển Admin; **chỉ một** trong hai mã là `00` → `UNCERTAIN` và truy vấn `querydr`; còn lại → `FAILED` (lưu mã). Thận trọng hơn mã mẫu của VNPay (dùng điều kiện "một trong hai bằng 00") để không ghi nhận thành công hay thất bại khi kết quả mâu thuẫn. Ghi kết quả **và** sự kiện outbox báo Order trong **một transaction**, rồi trả `00`. Không phụ thuộc Order còn sống |
-| BR-PAY-08 | **Lần thử đã chốt:** tin cùng kết quả → IPN trả `02`, không đổi gì. **Bằng chứng thành công hợp lệ** (IPN chữ ký đúng, hoặc `querydr` đã xác minh với `00`/`00`, đúng mã giao dịch và số tiền) cho lần thử `FAILED`/`EXPIRED`/`UNCERTAIN` → lần thử chuyển `PAID`, ghi nhật ký `LATE_SUCCESS` kèm bằng chứng, đưa vào hàng đợi Admin xem xét, gửi sự kiện `PAID` cho Order (BR-PAY-09/13); IPN trả `00`. **Không bỏ sót khoản thu vì trạng thái cục bộ đã kết thúc.** Tin thất bại cho lần thử đã `PAID` → không đổi, đưa vào hàng đợi Admin |
+| BR-PAY-06 | IPN phân tích tham số một lần. Trùng tên → 99; chữ ký không hợp lệ → 97; sai merchant hoặc thiếu trường bắt buộc → 99; định dạng số tiền sai → 04; không tìm được tham chiếu → 01; số tiền khác amount × 100 → 04. Sai danh tính hoặc số tiền không đổi trạng thái tiền. Sau xác minh, phân loại theo BR-PAY-07/08. Mã 99 cho dữ liệu nghiệp vụ không hợp lệ hoặc lần thử chưa có kết quả cuối là chính sách BookStore3P. Mọi IPN được ghi nhật ký. |
+| BR-PAY-07 | Ưu tiên theo thứ tự: 07 hoặc chỉ một mã 00 hoặc trạng thái 05/06/09 → UNCERTAIN; mã không nhận diện → INVALID; 00/00 chỉ thành PAID nếu transaction number dương chưa thuộc lần thử khác và có PayDate hợp lệ; 01 → NOT_FINAL; trạng thái 04 với mã đã biết → FAILED + CUSTOMER_CARE; cặp mã thất bại đã biết (09/10/11/12/13/24/51/65/75/79/99 với 02) → FAILED. Tổ hợp còn lại → INVALID. Sau khi kiểm danh tính và tiền, INVALID giữ lần thử trong đối soát (PENDING → UNCERTAIN) và trả 99. Nếu lần thử cũ FAILED/EXPIRED có bằng chứng chưa đủ, đánh dấu CONFLICT và tiếp tục đối soát mà không mở lại lần thử, kể cả khi đơn đã có lần thử mở. Kết quả và outbox ghi nguyên tử trước khi trả 00. |
+| BR-PAY-08 | **Lần thử đã chốt:** tin có cùng bằng chứng hoặc cùng kết quả thất bại đã ghi nhận → IPN trả `02`, không đổi gì. **Bằng chứng thành công hợp lệ** (IPN chữ ký đúng, hoặc `querydr` đã xác minh với `00`/`00`, đúng mã giao dịch và số tiền) cho lần thử `FAILED`/`EXPIRED`/`UNCERTAIN` → lần thử chuyển `PAID`, ghi nhật ký `LATE_SUCCESS` kèm bằng chứng, đưa vào hàng đợi Admin xem xét, gửi sự kiện `PAID` cho Order (BR-PAY-09/13); IPN trả `00`. **Không bỏ sót khoản thu vì trạng thái cục bộ đã kết thúc.** Tin mâu thuẫn hoặc thiếu bằng chứng được ghi nhật ký, đưa vào đối soát và trả 99. Tin thất bại cho lần thử đã `PAID` → không đổi, đưa vào hàng đợi Admin. **Thời điểm thanh toán** (`paid_at`) chỉ lấy từ VNPay (`vnp_PayDate` của IPN/QueryDR) hoặc từ bằng chứng Admin nhập khi chốt thủ công; thời điểm máy chủ nhận tin chỉ nằm trong nhật ký. Tin đến muộn hoặc sai thứ tự được so với trạng thái **hiện tại** dưới khóa dòng lần thử; trạng thái đã ghi nhận tiền không bao giờ lùi. Số giao dịch duy nhất trên mọi đường IPN, QueryDR và Admin (D-58) |
 | BR-PAY-09 | Order nhận tin `PAID`: nếu đơn `PENDING_PAYMENT` và chưa có lần thử được tính → lần này là **lần thử được tính** (Order lưu mã lần thử); đơn → `CONFIRMED`, `payment_status` `PAID`, voucher `USED`, outbox tạo vận đơn, thư xác nhận thanh toán. **Tin `PAID` lặp lại của chính lần thử được tính → không làm gì** (không tạo hoàn tiền) |
 | BR-PAY-10 | Order nhận tin `FAILED`: đơn giữ `PENDING_PAYMENT` để khách thử lại hoặc tự hủy (thay đổi so với [HT] TC-10) |
 | BR-PAY-11 | `payment_status` của đơn chỉ phản ánh **lần thử được tính** (hoặc bản ghi COD): `UNPAID` → `PAID` → `REFUND_PENDING` → `REFUNDED` (khi hoàn chính lần thử được tính); `VOID` khi đơn kết thúc mà không thu tiền. Hoàn **khoản dư** của một đơn đã có lần thử được tính **không đổi** `payment_status`. Đơn **không có** lần thử được tính (đã hủy/hết hạn) mà nhận một hoặc **nhiều** khoản đến muộn/trùng: `REFUND_PENDING` khi còn **bất kỳ** yêu cầu hoàn chưa hoàn tất, `REFUNDED` khi **mọi** yêu cầu đã hoàn tất. Căn cứ là bảng `order_refund_requests` của **Order**: mỗi yêu cầu hoàn được ghi vào bảng này **cùng transaction** với lệnh outbox gửi Payment; sự kiện `REFUND_COMPLETED` chuyển đúng dòng của lần thử đó (`WHERE status = 'REQUESTED'`). Vì yêu cầu được ghi trước khi gửi đi, không có khoảnh khắc nào Order coi là "đã hoàn hết" trong khi một yêu cầu khác đang trên đường. Đơn đã `REFUNDED` mà nhận thêm khoản đến muộn → quay lại `REFUND_PENDING` (có nghĩa vụ hoàn mới). Mọi khoản dư hiển thị riêng trên chi tiết đơn |
@@ -545,14 +557,14 @@ Backend từng service kiểm quyền, lấy `user_id` và vai trò từ JWT. V�
 | Mã | Quy tắc |
 |---|---|
 | BR-RCN-01 | Gọi `querydr` khi: (a) trang kết quả thấy `PENDING` (tối đa 1 lần/30 giây cho mỗi lần thử); (b) lần thử `PENDING` đã quá hạn; (c) trong 5 phút ân hạn sau hạn đơn; (d) lần thử `UNCERTAIN`: mỗi 5 phút trong 24 giờ, sau đó mỗi giờ đến 7 ngày; (e) Admin bấm "Đối soát" |
-| BR-RCN-02 | Mỗi truy vấn có `vnp_RequestId` mới, không trùng trong ngày; gửi `vnp_TxnRef` và `vnp_TransactionDate` = thời điểm tạo của lần thử. Phản hồi chỉ được dùng khi **chữ ký hợp lệ** và khớp `vnp_TxnRef`, số tiền |
-| BR-RCN-03 | **Bảng diễn giải** (theo tài liệu QueryDR): `vnp_ResponseCode` `00` + `vnp_TransactionStatus` `00` → `PAID`. `00` + `02` → `FAILED`. `00` + `04` (khách bị trừ tiền ở ngân hàng nhưng giao dịch không thành công ở VNPay) → `FAILED`, đánh dấu cần chăm sóc khách. `00` + `01` (chưa hoàn tất) hoặc `91` (không tìm thấy): trước hạn lần thử → giữ `PENDING`; sau hạn lần thử → `EXPIRED` (dựa trên A-05). `00` + `07` (nghi gian lận) hoặc `05`/`06`/`09` (liên quan hoàn tiền) → `UNCERTAIN`, chuyển Admin |
+| BR-RCN-02 | Worker, trang kết quả, S5 và Admin đi qua cùng cơ chế claim, giới hạn 30 giây và backoff 94 của lần thử. Mỗi truy vấn có `vnp_RequestId` mới, không trùng trong ngày; gửi `vnp_TxnRef` và `vnp_TransactionDate` = thời điểm tạo của lần thử. Phản hồi chỉ được dùng để đổi trạng thái tiền khi **đủ cả**: chữ ký hợp lệ, `vnp_TmnCode` đúng merchant, khớp `vnp_TxnRef`, khớp số tiền, mã nhận diện được, quy tắc `vnp_TransactionNo`/`vnp_PayDate` của BR-PAY-07, **và** cấu hình `VNPAY_QUERYDR_TRUSTED` đang bật (chỉ bật sau khi V-05 kiểm chứng thuật toán chữ ký với VNPay Sandbox thật, O-06). Phản hồi từ bộ mô phỏng ký bằng secret test không phải bằng chứng tích hợp VNPay. Giới hạn tần suất được giữ bằng cập nhật có điều kiện trên dòng lần thử, commit **trước** khi gọi mạng, nên nhiều worker/yêu cầu đồng thời không vượt giới hạn và không giữ khóa khi gọi VNPay (D-55) |
+| BR-RCN-03 | **Bảng diễn giải** (theo tài liệu QueryDR): `vnp_ResponseCode` `00` + `vnp_TransactionStatus` `00` → `PAID`. `00` + `02` → `FAILED`. `00` + `04` (khách bị trừ tiền ở ngân hàng nhưng giao dịch không thành công ở VNPay) → `FAILED`, đánh dấu cần chăm sóc khách. `00` + `01` (chưa hoàn tất) hoặc `91` (không tìm thấy, chỉ khi phản hồi có chữ ký hợp lệ và xác minh đúng yêu cầu, merchant, tham chiếu và số tiền): trước hạn lần thử → giữ `PENDING`; sau hạn lần thử → `EXPIRED` (dựa trên A-05). `00` + `07` (nghi gian lận) hoặc `05`/`06`/`09` (liên quan hoàn tiền) → `UNCERTAIN`, chuyển Admin |
 | BR-RCN-04 | Truy vấn **không có kết quả** (`94`, `97`, `99`, `02`, `03`, hết thời gian chờ, chữ ký phản hồi sai): không đổi trạng thái; nếu lần thử đã quá hạn → `UNCERTAIN`. **Không bao giờ** coi là thất bại |
 | BR-RCN-05 | Lần thử `UNCERTAIN` chặn việc tạo lần thử mới cho đơn đó (D-19) |
-| BR-RCN-06 | **Hết hạn đơn:** sau hạn đơn + 5 phút ân hạn, Order kiểm các lần thử: có `PAID` → xác nhận đơn (khách đã trả trong hạn, tin đến chậm); tất cả đã `FAILED`/`EXPIRED` hoặc không có lần thử → `CANCELLED` (lý do `PAYMENT_EXPIRED`), trả kho, voucher `RELEASED`, email; còn `UNCERTAIN` → **hủy** với lý do `PAYMENT_UNCONFIRMED`, trả kho, trả voucher; lần thử tiếp tục đối soát; nếu sau đó `PAID` → đúng một yêu cầu hoàn (BR-PAY-13, BR-REF-03); **không khôi phục đơn, không giữ kho lại** (O-01, duyệt). Tin `PAID` đến trong ân hạn (T0 + 30 → T0 + 35) vẫn xác nhận đơn |
+| BR-RCN-06 | **Hết hạn đơn:** sau hạn đơn + 5 phút ân hạn, Order kiểm các lần thử: có `PAID` → xác nhận đơn (khách đã trả trong hạn, tin đến chậm); tất cả đã `FAILED`/`EXPIRED` hoặc không có lần thử → `CANCELLED` (lý do `PAYMENT_EXPIRED`), trả kho, voucher `RELEASED`, email; còn `UNCERTAIN` → **hủy** với lý do `PAYMENT_UNCONFIRMED`, trả kho, trả voucher; lần thử tiếp tục đối soát; nếu sau đó `PAID` → đúng một yêu cầu hoàn (BR-PAY-13, BR-REF-03); **không khôi phục đơn, không giữ kho lại** (O-01, duyệt). Tin `PAID` đến trong ân hạn (T0 + 30 → T0 + 35) vẫn xác nhận đơn. **Làm rõ (D-56):** trong ân hạn, đối soát (S5) lỗi thì không đổi đơn; từ T0 + 35, nếu không xác nhận được lần thử `PAID` đủ điều kiện tính (kể cả khi S5 lỗi) → hủy `PAYMENT_UNCONFIRMED`, trả kho và voucher đúng một lần. `PAYMENT_EXPIRED` chỉ dùng khi đơn **không có lần thử nào** (và không phải đơn chuyển từ legacy, D-57) hoặc **mọi** lần thử đã `FAILED`/`EXPIRED`. Lần thử đã ghi nhận tiền nhưng đang/đã hoàn tiền không bao giờ được dùng để xác nhận đơn |
 | BR-RCN-07 | Sau 7 ngày vẫn `UNCERTAIN`: Admin chốt thủ công `PAID` hoặc `FAILED` **kèm bằng chứng** (mã giao dịch trên cổng quản trị VNPay), ghi người xử lý và thời điểm |
 | BR-RCN-08 | Mọi phản hồi truy vấn được ghi nhật ký cùng kết quả kiểm chữ ký |
-| BR-RCN-09 | **Chữ ký truy vấn (O-06):** chuỗi dữ liệu nối bằng `\|` theo đúng thứ tự trường trong tài liệu QueryDR (khác cách ký của PAY); phản hồi kiểm theo thứ tự trường phản hồi. Tài liệu "Chuyển đổi phiên bản và thuật toán mã hóa" chỉ định HMAC-SHA512 với khóa bí mật cho phiên bản 2.1.0; trang QueryDR không nêu tên thuật toán, nên **phải kiểm bằng một lần gọi sandbox thật** trước khi thiết kế API chi tiết và triển khai |
+| BR-RCN-09 | **Chữ ký truy vấn (O-06):** chuỗi dữ liệu nối bằng `\|` theo đúng thứ tự trường trong tài liệu QueryDR (khác cách ký của PAY); phản hồi kiểm theo thứ tự trường phản hồi. Tài liệu "Chuyển đổi phiên bản và thuật toán mã hóa" chỉ định HMAC-SHA512 với khóa bí mật cho phiên bản 2.1.0; trang QueryDR không nêu tên thuật toán, nên **phải kiểm bằng một lần gọi sandbox thật** trước khi bật VNPAY_QUERYDR_TRUSTED trên demo |
 
 ### 5.11. COD (BR-COD) — Payment
 
@@ -576,7 +588,7 @@ Backend từng service kiểm quyền, lấy `user_id` và vai trò từ JWT. V�
 | BR-REF-05 | Yêu cầu ghi: lần thử, vai trò (được tính/khoản dư), lý do, ghi chú, người yêu cầu (khách, Admin hoặc hệ thống) và thời điểm; trạng thái `REQUESTED`; lần thử → `REFUND_PENDING`; `payment_status` của đơn đổi theo BR-PAY-11; thư "yêu cầu hoàn tiền" |
 | BR-REF-06 | Admin **ghi nhận hoàn tất (mô phỏng)**: nhập mã tham chiếu ghi nhận và ghi chú; hệ thống ghi người xử lý, thời điểm; yêu cầu → `COMPLETED`; lần thử → `REFUNDED`; `payment_status` theo BR-PAY-11; thư "đã hoàn tiền". Mã tham chiếu là mã nội bộ của nguyên mẫu, **không phải** mã giao dịch ngân hàng; không có tiền thật được chuyển. Không sửa được sau khi hoàn tất |
 | BR-REF-07 | Hoàn tiền không đổi tồn kho hay trạng thái đơn |
-| BR-REF-08 | Giao diện, email và tài liệu ghi rõ "Hoàn tiền mô phỏng – không chuyển tiền thật, không gọi API hoàn tiền VNPay". Hoàn tiền qua API VNPay **ngoài phạm vi** (O-12) |
+| BR-REF-08 | Giao diện, email và tài liệu ghi rõ "Hoàn tiền mô phỏng – không chuyển tiền thật, không gọi API hoàn tiền VNPay". Thư `REFUND_REQUESTED` chỉ báo **đã ghi nhận yêu cầu hoàn**, không diễn đạt như đã hoàn tiền thành công (D-51). Hoàn tiền qua API VNPay **ngoài phạm vi** (O-12) |
 
 ### 5.13. Vận chuyển (BR-SHP) — Shipping
 
@@ -658,7 +670,7 @@ Backend từng service kiểm quyền, lấy `user_id` và vai trò từ JWT. V�
 | Đơn VNPay được tạo | thư `ORDER_PLACED` |
 | Lần thử được tính `PAID` | tạo vận đơn → thư `PAYMENT_CONFIRMED` |
 | Khoản dư `PAID` | yêu cầu hoàn khoản dư → thư `REFUND_REQUESTED` |
-| Hủy đơn | trả giữ kho → hủy vận đơn → hủy COD hoặc yêu cầu hoàn → thư `ORDER_CANCELLED` |
+| Hủy đơn | trả giữ kho → hủy vận đơn → hủy COD hoặc yêu cầu hoàn (thư `REFUND_REQUESTED` theo attempt) → thư `ORDER_CANCELLED` |
 | Bàn giao | tiêu thụ giữ kho → thư `SHIPMENT_HANDED_OVER` |
 | Giao thành công | COD `COLLECTED` → đánh dấu đã giao ở Catalog |
 | Nhận hàng hoàn | nhập lại/hủy hỏng ở Catalog → vận đơn `RETURNED` → hoàn tiền hoặc hủy COD |
@@ -686,7 +698,7 @@ Backend từng service kiểm quyền, lấy `user_id` và vai trò từ JWT. V�
 | BR-MIG-01 | Không xóa volume, không `docker compose down -v` |
 | BR-MIG-02 | Mỗi database có thay đổi schema dùng Alembic với lịch sử riêng; bản đầu mô tả đúng schema hiện tại |
 | BR-MIG-03 | Database đang có dữ liệu: sao lưu từng database, đánh dấu (`stamp`) ở bản đầu, rồi nâng cấp. Thử trên bản sao trước |
-| BR-MIG-04 | Chuyển dữ liệu cũ có quy tắc: COD `PAID` của đơn đã giao → `COLLECTED`; đơn `CANCELLED` có thanh toán `PAID` đã xác minh → tạo yêu cầu hoàn `system`; đơn VNPay `PENDING_PAYMENT` cũ không có hạn → `created_at + 30 phút` (D-48). Kết quả chưa rõ phải đối soát trước khi bật job hết hạn. Cần bằng chứng để kết luận thành công hoặc thất bại. |
+| BR-MIG-04 | Chuyển dữ liệu cũ có quy tắc: COD `PAID` của đơn đã giao → `COLLECTED`; đơn `CANCELLED` có thanh toán `PAID` đã xác minh → tạo yêu cầu hoàn `system`; đơn VNPay `PENDING_PAYMENT` cũ không có hạn → `created_at + 30 phút` (D-48). Kết quả chưa rõ phải đối soát trước khi bật job hết hạn. Cần bằng chứng để kết luận thành công hoặc thất bại. **Chữ ký tạo bằng secret test/giả lập không phải bằng chứng có giao dịch tiền thật:** lần thử VNPay legacy không chứng minh được secret ký là secret Sandbox của merchant → `UNCERTAIN` hoặc danh sách đối soát; dữ liệu vi phạm ràng buộc → dừng migration có kiểm soát, không tạo lịch sử giả (D-57) |
 | BR-MIG-05 | Service nâng cấp schema trước khi nhận request; seed vẫn idempotent |
 
 ---
@@ -1091,6 +1103,8 @@ Ký hiệu: **C** luồng chính, **A** luồng thay thế, **E** ngoại lệ.
 
 ### 11.1. Theo nhóm nghiệp vụ
 
+Mục tiêu hiện hành gồm 111 AC (104 AC baseline và 7 AC được duyệt cho P6-05).
+
 | Mã | Quy tắc | Cho / Khi | Kết quả mong đợi |
 |---|---|---|---|
 | AC-CAT-01 | BR-CAT-02 | Tạo sách với ISBN sai checksum | `422` |
@@ -1157,13 +1171,19 @@ Ký hiệu: **C** luồng chính, **A** luồng thay thế, **E** ngoại lệ.
 | AC-PAY-10 | BR-PAY-11/13 | Đơn VNPay đã hủy nhận hai khoản `PAID` đến muộn; Admin hoàn tất yêu cầu hoàn thứ nhất | `payment_status` `REFUND_PENDING` cho đến khi **cả hai** yêu cầu `COMPLETED`, rồi `REFUNDED`; chi tiết đơn liệt kê đủ hai khoản |
 | AC-PAY-11 | BR-PAY-15, BR-RCN-06 | Đơn VNPay đến T0+35 đúng lúc QueryDR xác nhận `PAID` | Chỉ một kết quả: hoặc đơn `CONFIRMED` (không hủy), hoặc đơn `CANCELLED` với đúng một yêu cầu hoàn khoản dư; không bao giờ vừa hủy vừa xác nhận |
 | AC-PAY-12 | INV-A-01, BR-PAY-15 | Khách A gọi API thanh toán, vận đơn, hoàn tiền với mã đơn (COD và VNPay) của khách B | `403`/`404` cho mọi endpoint; không có dữ liệu nào của B trong phản hồi |
+| AC-PAY-13 | BR-PAY-06/07, D-58 (P6-05) | IPN có chữ ký đúng nhưng: tham số lặp tên; `vnp_TmnCode` khác; thiếu `vnp_TransactionStatus`; mã không nhận diện; `00/00` thiếu `vnp_PayDate` | Không lần thử nào thành `PAID`/`FAILED`; lần thử `PENDING` chỉ chuyển `UNCERTAIN` ở hai trường hợp cuối; mọi tin được ghi nhật ký; không có sự kiện `ATTEMPT_PAID` |
+| AC-PAY-14 | BR-PAY-07, D-58 (P6-05) | Hai lần thử khác nhau nhận IPN `00/00` cùng một `vnp_TransactionNo` | Chỉ lần đầu `PAID`; lần sau `UNCERTAIN` + cờ `CONFLICT`, không phát `ATTEMPT_PAID`, vào hàng đợi đối soát |
+| AC-PAY-15 | BR-PAY-02, D-54 (P6-05) | Gửi lại cùng khóa yêu cầu sau khi lần thử `FAILED`, `EXPIRED`, `PAID`; hai yêu cầu cùng khóa song song; cùng khóa khác nội dung; khóa mới khi đã có lần thử `PAID` | Cùng khóa luôn trả cùng lần thử, không tạo giao dịch mới; khác nội dung `409 IDEMPOTENCY_CONFLICT`; khóa mới khi đã có tiền `409 PAYMENT_ALREADY_RECEIVED` |
 | AC-RCN-01 | BR-RCN-04 | Truy vấn trả `99` sau hạn lần thử | Lần thử `UNCERTAIN`, không `FAILED` |
 | AC-RCN-02 | BR-RCN-06 | Đơn quá hạn + 5 phút, lần thử `EXPIRED` | Đơn `CANCELLED` `PAYMENT_EXPIRED`, kho và voucher trả |
 | AC-RCN-03 | BR-RCN-06, BR-PAY-13 | Đơn hủy lúc T0 + 35 với lần thử `UNCERTAIN`; 1 giờ sau truy vấn trả `PAID`; IPN lặp | Đơn vẫn `CANCELLED`, tồn không bị giữ lại, đúng một yêu cầu hoàn `LATE_PAYMENT` |
 | AC-RCN-04 | INV-S-09 | Khách bỏ dở đơn VNPay, hệ thống hoạt động bình thường | Tồn được trả trong khoảng T0 + 35 đến T0 + 36 phút; nếu Order ngừng, được trả ở lần quét đầu tiên sau khi khởi động lại |
 | AC-RCN-05 | BR-RCN-09 | Gọi `querydr` sandbox với một lần thử thật | Chữ ký yêu cầu được chấp nhận; chữ ký phản hồi kiểm đúng |
+| AC-RCN-06 | BR-RCN-06, D-49, D-56 (P6-05) | (a) S5 lỗi trong ân hạn; (b) S5 lỗi tại T0 + 35; (c) S5 trả `has_paid = true`, `paid_attempt_id = null` (chỉ còn lần thử đang/đã hoàn); (d) S5 và `ATTEMPT_PAID` cùng lúc | (a) đơn không đổi; (b), (c) `CANCELLED` `PAYMENT_UNCONFIRMED`, kho và voucher trả đúng một lần, không xác nhận bằng lần thử đã hoàn; (d) đúng một kết quả theo AC-PAY-11 |
+| AC-RCN-07 | BR-RCN-01/02, D-55 (P6-05) | Hai worker và trang kết quả cùng kích hoạt QueryDR cho một lần thử trong cùng cửa sổ giới hạn; `VNPAY_QUERYDR_TRUSTED = false` | Tối đa một lời gọi VNPay; không giữ khóa khi gọi mạng; khi cờ tắt, phản hồi chỉ được ghi nhật ký, không đổi trạng thái tiền |
 | AC-COD-01 | BR-COD-05 | Admin đối soát COD trước khi giao | Không có thao tác; API trả `409` |
 | AC-COD-02 | BR-COD-02/03 | Giao thành công rồi đối soát | `COLLECTED` rồi `SETTLED`, có số tham chiếu và người xử lý |
+| AC-COD-03 | BR-COD-01/04, BR-OBX-04, D-50 (P6-05) | Gửi `CREATE_COD` hai lần; gửi `CANCEL_COD` trước `CREATE_COD` của một đơn khác | Một bản ghi COD; dấu đã hủy được ghi và lệnh tạo đến sau bị bỏ qua, trả `200` |
 | AC-REF-01 | BR-REF-03 | Yêu cầu hoàn hai lần cho một lần thử | Một bản ghi hoàn tiền |
 | AC-REF-02 | BR-REF-06 | Hoàn tất thiếu mã tham chiếu | `422` |
 | AC-SHP-01 | BR-SHP-06 | 3 lần giao thất bại `ABSENT` | Lần 3 chuyển `RETURNING`; đơn `RETURNING` |
@@ -1189,6 +1209,7 @@ Ký hiệu: **C** luồng chính, **A** luồng thay thế, **E** ngoại lệ.
 | AC-NTF-06 | BR-NTF-14 | Admin yêu cầu gửi lại một thư đơn hàng `FAILED` | Thư về `PENDING` và được gửi; thư chứa token không có nút gửi lại |
 | AC-NTF-07 | BR-NTF-06/15 | Khách bấm "Gửi lại thư xác minh" khi thư cũ còn `PENDING` (Gmail lỗi tạm thời) | Thư cũ `CANCELLED` và không được gửi; chỉ thư mới được gửi; không log nào chứa liên kết |
 | AC-NTF-08 | BR-NTF-15, BR-OBX-07 | Đăng ký, mở liên kết xác minh, đặt lại mật khẩu qua ngrok; đọc access log Nginx, log service, payload outbox sau khi gửi | Không nơi nào chứa token hay liên kết chứa token; sự kiện thư hết hạn trước khi gửi ở trạng thái `SKIPPED` và đã xóa liên kết |
+| AC-NTF-09 | BR-NTF-04, BR-REF-08, D-51 (P6-05) | Order gửi lặp sự kiện `PAYMENT_CONFIRMED` và `REFUND_REQUESTED` | Mỗi loại đúng một thư theo `event_key`; thư hoàn tiền ghi "đã ghi nhận yêu cầu hoàn (mô phỏng)", không ghi đã hoàn; sự kiện sau của đơn không bị chặn |
 | AC-RPT-01 | BR-RPT-02…05 | Một đơn VNPay đã giao; một đơn COD đã giao chưa đối soát; một đơn VNPay đã trả rồi hủy, đã ghi nhận hoàn tất | Doanh thu = 2 đơn giao; tổng đã thu = 3 khoản; COD đã đối soát = 0, chưa đối soát = 1 khoản; hoàn đang chờ = 0, đã hoàn (mô phỏng) = 1 khoản; tiền thu ròng = tổng đã thu − đã hoàn |
 | AC-RPT-02 | BR-RPT-07 | Rà soát cấu hình và mã nguồn | Không service nào có thông tin kết nối database của service khác |
 | AC-ADM-01 | BR-ADM-03 | Có đơn chờ đóng gói, lần thử `UNCERTAIN`, hoàn tiền `REQUESTED`, COD `COLLECTED`, vận đơn `RETURNING` | Mỗi mục xuất hiện đúng hàng đợi; xử lý xong thì rời hàng đợi |
@@ -1213,7 +1234,7 @@ Ký hiệu: **C** luồng chính, **A** luồng thay thế, **E** ngoại lệ.
 | REPRO-09 | Tồn: `[10, 8, 6, 11, 61]` | Tồn: `[10, 8, 8, 8, 10]` | BR-INV-07, BR-INV-08 |
 | REPRO-10 | Tra mã vận đơn công khai trả tên, SĐT, địa chỉ, mã khách, mã đơn | Chỉ mã vận đơn, trạng thái, dòng thời gian, tỉnh/thành, ngày giao dự kiến; không có tên người nhận | BR-SHP-12 |
 | REPRO-11 | Order chết sau giữ kho: tồn 10 → 7, không có đơn, gửi lại `409 ORDER_IN_PROGRESS` mãi | Sau khi Order khởi động lại, ở lần quét phục hồi đầu tiên (mục tiêu ≤ 3 phút): tồn về 10, đơn `FAILED` (ẩn); gửi lại cùng khóa → `201` với **mã đơn mới**; lệnh giữ đến muộn của mã cũ bị từ chối | REC-01, BR-CHK-04, BR-INV-17 |
-| REPRO-12 | Đơn VNPay chưa trả giữ kho vô thời hạn; không có liên kết ở chi tiết đơn; domain `sandbox.vnpaytest.vn` | Chi tiết đơn có nút "Thanh toán" (tạo/lấy lần thử); domain `sandbox.vnpayment.vn`; quá 30 + 5 phút → `CANCELLED`, tồn trả lại. Giỏ vẫn được xóa khi tạo đơn (D-09) | BR-PAY-02/04, BR-RCN-06 |
+| REPRO-12 | Đơn VNPay chưa trả giữ kho vô thời hạn; không có liên kết ở chi tiết đơn; domain `sandbox.vnpaytest.vn` | Chi tiết đơn có nút "Thanh toán" (tạo/lấy lần thử); URL PAY theo allowlist của BR-PAY-04; quá 30 + 5 phút → `CANCELLED`, tồn trả lại. Giỏ vẫn được xóa khi tạo đơn (D-09) | BR-PAY-02/04, BR-RCN-06 |
 
 ---
 ## 12. Dữ liệu nghiệp vụ cần quản lý (đầu vào Phase 04)
@@ -1343,13 +1364,13 @@ Tiêu chí phiếu chấm: **TC1** Phân tích và thiết kế (1.5) · **TC2**
 | FR-ORD-06 | BR-CAN-01…04 | UC14 | AC-CAN-01, AC-CAN-02; TC-11 [HT] | TC3 |
 | FR-ORD-07 | BR-ORD-04/05, BR-CAN-01…04 | UC21 | AC-ORD-03, AC-CAN-03 | TC3 |
 | FR-ORD-08 | BR-ORD-03 | UC13, UC21 | AC-ORD-01 | TC1, TC3 |
-| FR-ORD-09 | BR-RCN-06, BR-PAY-03/15 | UC30 | AC-RCN-02/03/04, AC-PAY-11 | TC3 |
+| FR-ORD-09 | BR-RCN-06, BR-PAY-03/15 | UC30 | AC-RCN-02/03/04/06, AC-PAY-11 | TC3 |
 | FR-ORD-10 | BR-ORD-07 | UC16 | AC-ORD-04 | TC3 |
 | FR-PAY-01 | BR-PAY-01…04, C-04 | UC12 | AC-PAY-09, AC-CHK-04 | TC4 |
-| FR-PAY-02 | BR-PAY-02/10, BR-RCN-05 | UC12 | AC-PAY-03, AC-PAY-09 | TC3, TC4 |
-| FR-PAY-03 | BR-PAY-06…09, 11…13 | UC12 | AC-PAY-02/04/05/06/07; TC-07, TC-08 [HT] | TC4 |
+| FR-PAY-02 | BR-PAY-02/10, BR-RCN-05 | UC12 | AC-PAY-03/09/15 | TC3, TC4 |
+| FR-PAY-03 | BR-PAY-06…09, 11…13 | UC12 | AC-PAY-02/04/05/06/07/13/14; TC-07, TC-08 [HT] | TC4 |
 | FR-PAY-04 | BR-PAY-05/14 | UC12 | AC-PAY-01 | TC4 |
-| FR-PAY-05 | BR-RCN-01…09 | UC31, UC24, UC30 | AC-RCN-01, AC-RCN-05, AC-PAY-08 | TC4 |
+| FR-PAY-05 | BR-RCN-01…09 | UC31, UC24, UC30 | AC-RCN-01/07, AC-RCN-05, AC-PAY-08 | TC4 |
 | FR-PAY-06 | BR-COD-01…06 | UC25, UC22 | AC-COD-01, AC-COD-02 | TC3 |
 | FR-PAY-07 | BR-REF-01…08, BR-PAY-11 | UC26 | AC-REF-01, AC-REF-02, AC-PAY-05, AC-PAY-10 | TC3 |
 | FR-PAY-08 | BR-ADM-01 | UC24, UC25, UC26 | AC-ADM-01 | TC3 |
@@ -1360,7 +1381,7 @@ Tiêu chí phiếu chấm: **TC1** Phân tích và thiết kế (1.5) · **TC2**
 | FR-SHP-05 | BR-SHP-05/06/08 | UC22 | AC-SHP-01, AC-SHP-02 | TC3 |
 | FR-SHP-06 | BR-SHP-09/10 | UC23 | AC-INV-04 | TC3 |
 | FR-SHP-07 | BR-SHP-12 | UC08, UC13 | AC-SHP-04 | TC3, TC5 |
-| FR-NTF-01…07 | BR-NTF-01…13, 15; BR-OBX | UC01, UC02, UC04 (+ hệ quả của UC10, UC12, UC14, UC22, UC26) | AC-NTF-01…05 | TC4 |
+| FR-NTF-01…07 | BR-NTF-01…13, 15; BR-OBX | UC01, UC02, UC04 (+ hệ quả của UC10, UC12, UC14, UC22, UC26) | AC-NTF-01…05, AC-NTF-09 | TC4 |
 | FR-NTF-08 | BR-NTF-14 | UC29 | AC-NTF-06 | TC4 |
 | FR-ADM-01 | BR-ADM-01…03 | UC21…UC26 | AC-ADM-01 | TC3 |
 | FR-RPT-01 | BR-RPT-01…07 | UC28 | AC-RPT-01, AC-RPT-02 | TC3, TC7 |
@@ -1497,7 +1518,7 @@ Tiêu chí phiếu chấm: **TC1** Phân tích và thiết kế (1.5) · **TC2**
 | A-05 (VNPay từ chối thanh toán sau hạn) | Chưa kiểm chứng |
 | Thuật toán băm `querydr` | Trang phiên bản/thuật toán chỉ định HMAC-SHA512 cho 2.1.0; trang QueryDR không nêu tên → kiểm bằng gọi sandbox (O-06, AC-RCN-05) |
 | Hạn mức gửi thư của Gmail | Chưa xác nhận trên trang Google |
-| Công nghệ đã giới thiệu ở seminar | **UNKNOWN** (O-05) |
+| Công nghệ đã giới thiệu ở seminar | VNPay Sandbox với Python/FastAPI (human operator xác nhận; tham khảo `FogzxJE/vnpay-sandbox-python`) (O-05); hiệu lực credentials và cấu hình provider **NOT VERIFIED** |
 | Trang FAHASA | Bị chặn khi truy cập tự động; thông tin tham khảo lấy gián tiếp |
 
 **Nguồn chính thức đã đọc ở Phase 02:** [VNPay QueryDR/Refund](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html), [VNPay FAQ](https://sandbox.vnpayment.vn/apis/docs/faqs/), [Google App Passwords](https://support.google.com/accounts/answer/185833), [VNPay phiên bản và thuật toán mã hóa](https://sandbox.vnpayment.vn/apis/docs/chuyen-doi-thuat-toan/changeTypeHash.html). Đã đọc ở Phase 01: [VNPay PAY](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html).
@@ -1509,4 +1530,4 @@ Tiêu chí phiếu chấm: **TC1** Phân tích và thiết kế (1.5) · **TC2**
 - Phase 02 đóng sau Architect Review (CONDITIONAL PASS) và các sửa đổi Part A: tách lần thử được tính và khoản dư; ghi nhận bằng chứng thanh toán thành công muộn; phiếu giữ kho có dấu đã hủy; mỗi lần chạy Saga dùng mã đơn mới; outbox cho Auth, Order, Payment với thứ tự theo đối tượng; mốc thời gian phục hồi là mục tiêu; bất biến phân loại "luôn đúng"/"sau phục hồi"; thư chứa token không gửi khi hết hạn hoặc bị thay thế; thống nhất thu hồi phiên; địa chỉ mặc định; chống né kiểm duyệt đánh giá; tra vận đơn không có tên người nhận; dashboard 7 chỉ số tiền.
 - Truy vết đầy đủ FR, NFR → BR → UC → AC → tiêu chí chấm (mục 14), đã kiểm tra tự động: mọi FR, NFR, UC, nhóm BR và AC đều được truy vết.
 - **Design Review Gate (01/12/2026):** Architect phê duyệt Phase 00–02 PASS, Phase 03–05 PASS ở mức thiết kế; phạm vi sản phẩm đóng băng (không thêm chức năng, không thêm service); bắt đầu P6-00 (`IMPLEMENTATION_PLAN.md`).
-- **Còn mở:** O-06 (kiểm chứng ở thiết kế tích hợp, NOT VERIFIED nếu chưa có credentials), O-04 (Phase 06), O-05 (UNKNOWN).
+- **Còn mở:** O-06 (kiểm chứng ở thiết kế tích hợp, NOT VERIFIED nếu chưa có credentials), O-04 (Phase 06), O-05 (công nghệ đã xác nhận; credentials Seminar NOT VERIFIED).

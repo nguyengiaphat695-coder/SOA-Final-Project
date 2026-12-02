@@ -20,6 +20,9 @@ S2_RESERVE_STOCK = Contract("S2 order->catalog reserve (same order_id)", 3.0, re
 S3_SHIPPING_QUOTE = Contract("S3 order->shipping quote", 2.0, retries=1, backoff_s=(0.2,), idempotent=True)
 S4_CREATE_ATTEMPT = Contract("S4 order->payment create attempt", 5.0)                 # customer clicks again
 S5_RECONCILE = Contract("S5 order->payment reconcile", 10.0)                           # next worker cycle
+S5_BUDGET_S = 8.0
+QUERYDR_S5_TIMEOUT_S = 6.0
+QUERYDR_TIMEOUT_S = 10.0
 S6_REVIEW_ELIGIBILITY = Contract("S6 catalog->order review eligibility", 2.0)
 S7_HANDOVER = Contract("S7 shipping->order handover", 3.0)                             # admin clicks again
 S8_SHIPPING_EVENT = Contract("S8 shipping->order shipping event", 3.0)

@@ -1,5 +1,6 @@
 """Durable Saga (BR-CHK-03…10): TX1 / TX2 / TX-F, REPRO-03, REPRO-04, lost reserve response, Saga losing to recovery,
 terminal RESERVATION_CONSUMED. Container-level faults (crash, stop, pause) are in test_zz_faults.py."""
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 import uuid
@@ -40,18 +41,75 @@ def test_error_after_tx2_preserves_order_and_replays_without_compensation(gw, sh
     assert replay.status_code == 201 and replay.json() == stored
 
 
-def test_repro_03_two_checkouts_different_keys(gw, shopper, make_book):
+def test_repro_03_two_checkouts_different_keys(gw, shopper, make_book, order_db):
     """REPRO-03 (baseline: 6/6 rounds created 2 orders): one cart, two concurrent POST /orders with different keys."""
     s = shopper()
     book = make_book(stock=20)
     for rnd in range(6):
         add(gw, s, book["id"], 2)
         p = preview(gw, s).json()
-        res = parallel(2, lambda i: post_order(gw, s, body_from(s, p), fault="delay_before_tx2:1.5"))
+        body = body_from(s, p)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(post_order, gw, s, body, fault="delay_before_tx2:6")
+            assert wait_until(lambda: order_db.one(
+                "SELECT checkout_order_id IS NOT NULL FROM carts WHERE user_id=%(u)s",
+                {"u": s.user_id}) == (True,), timeout=10, interval=.1)
+            second = post_order(gw, s, body)
+            res = [first.result(), second]
         codes = sorted((r.status_code, r.json().get("error", {}).get("code")) for r in res)
         assert codes == [(201, None), (409, "CHECKOUT_IN_PROGRESS")], (rnd, [r.text for r in res])
         assert available(gw, book["id"]) == 20 - 2 * (rnd + 1)
     assert gw.get("/api/v1/orders", headers=s.headers).json()["total"] == 6
+
+
+def test_repro_03_simultaneous_tx1_on_same_cart(gw, shopper, make_book, order_db, cat_db):
+    """REPRO-03, true contention: the test holds the cart row lock, waits until BOTH checkouts (different keys) are blocked
+    on TX1's `SELECT … FROM carts … FOR UPDATE` (pg_blocking_pids), then releases it so they race for the same row.
+    The synchronisation is the database lock, not a sleep. `delay_before_tx2` only keeps the winner's checkout lock
+    visible after TX1 so the loser's answer is determined by the committed state it reads."""
+    import psycopg
+    s = shopper()
+    stock, qty, rounds = 12, 2, 3
+    book = make_book(stock=stock)
+    for rnd in range(rounds):
+        add(gw, s, book["id"], qty)
+        body = body_from(s, preview(gw, s).json())
+        keys = [f"k-{uuid.uuid4().hex}" for _ in range(2)]
+        with psycopg.connect(order_db.url) as holder:
+            holder.execute("SELECT id FROM carts WHERE user_id = %(u)s FOR UPDATE", {"u": s.user_id})
+            holder_pid = holder.info.backend_pid
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(post_order, gw, s, body, k, "delay_before_tx2:3") for k in keys]
+                # the first waiter is blocked by the holder, the second queues behind it on the same tuple lock
+                blocked = wait_until(lambda: order_db.one(
+                    """SELECT count(*), coalesce(bool_or(%(h)s = ANY(pg_blocking_pids(pid))), false)
+                         FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock'
+                          AND cardinality(pg_blocking_pids(pid)) > 0
+                          AND query ILIKE '%%FROM carts WHERE user_id%%FOR UPDATE%%'""", {"h": holder_pid}) == (2, True),
+                    timeout=20, interval=.05)
+                holder.commit()                       # release before asserting so a failure never strands the requests
+                results = [f.result() for f in futures]
+        assert blocked, f"round {rnd}: both TX1 were not waiting on the cart row together"
+        codes = sorted((r.status_code, r.json().get("error", {}).get("code")) for r in results)
+        assert codes == [(201, None), (409, "CHECKOUT_IN_PROGRESS")], (rnd, [r.text for r in results])
+        win = next(i for i, r in enumerate(results) if r.status_code == 201)
+        oid = results[win].json()["order_id"]
+        # winner: one completed idempotency record bound to the order; loser: its TX1 rolled back, so no record at all
+        assert order_db.one("SELECT status, order_id::text, response_status FROM idempotency_keys "
+                            "WHERE user_id = %(u)s AND idempotency_key = %(k)s", {"u": s.user_id, "k": keys[win]}) == ("COMPLETED", oid, 201)
+        assert order_db.one("SELECT count(*) FROM idempotency_keys WHERE user_id = %(u)s AND idempotency_key = %(k)s",
+                            {"u": s.user_id, "k": keys[1 - win]}) == (0,)
+        # cart released and emptied once, no order left in CREATING, exactly one order per round
+        assert order_db.one("SELECT checkout_order_id FROM carts WHERE user_id = %(u)s", {"u": s.user_id}) == (None,)
+        assert order_db.one("SELECT count(*) FROM cart_items ci JOIN carts c ON c.id = ci.cart_id WHERE c.user_id = %(u)s",
+                            {"u": s.user_id}) == (0,)
+        assert order_db.all("SELECT status, count(*) FROM orders WHERE user_id = %(u)s GROUP BY status",
+                            {"u": s.user_id}) == [("CONFIRMED", rnd + 1)]
+        # stock held once per round, by the winner only
+        assert reservation(cat_db, oid) == ("HELD", False)
+        assert available(gw, book["id"]) == stock - qty * (rnd + 1)
+    assert gw.get("/api/v1/orders", headers=s.headers).json()["total"] == rounds
 
 
 def test_same_key_while_in_progress_then_replay(gw, shopper, make_book):

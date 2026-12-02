@@ -1,4 +1,5 @@
 """UC01–UC05 through the Gateway: register, verify, resend, login/refresh/logout, forgot/reset, change password."""
+import os
 import base64
 import json
 import threading
@@ -86,7 +87,7 @@ def test_resend_supersedes_old_token_and_cancels_old_mail(gw, register, mailpit,
     """AC-NTF-04/07: the old mail is still PENDING (SMTP down) when the customer resends: old mail CANCELLED and never
     sent, old token unusable, one transaction: supersede -> cancel event -> new token -> new mail event."""
     from .conftest import docker
-    docker("stop", "bookstore-mailpit")
+    docker("stop", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-mailpit")
     try:
         acc = register("resend")
         old = wait_until(lambda: ntf_db.one("SELECT id, status, attempt_count FROM notifications WHERE recipient_email = %(e)s",
@@ -114,7 +115,7 @@ def test_resend_supersedes_old_token_and_cancels_old_mail(gw, register, mailpit,
         wait_until(lambda: ntf_db.one("SELECT status, secret_link IS NULL FROM notifications WHERE id = %(i)s", {"i": old[0]}) == ("CANCELLED", True),
                    30, 0.3, "old mail cancelled")
     finally:
-        docker("start", "bookstore-mailpit")
+        docker("start", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-mailpit")
     msgs = mailpit.wait(acc.email, 1, 60)
     time.sleep(3)
     msgs = mailpit.messages(acc.email)

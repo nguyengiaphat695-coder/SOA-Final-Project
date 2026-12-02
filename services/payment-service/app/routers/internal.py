@@ -1,150 +1,80 @@
-import secrets
-import uuid
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.config import get_settings
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
+from pydantic import AwareDatetime, BaseModel, Field
+
+from app import attempts, consumers, reconcile
 from app.database import get_db
-from app.exceptions import AppException
-from app.models import Payment, PaymentLog
-from app.schemas import InternalPaymentCreateBody, InternalPaymentCreateView, MessageView
-from app.security import internal_caller, verify_internal_token
-from app.vnpay_adapter import build_vnpay_payment_url
+from app.security import internal_caller
+from bookstore_shared.errors import ApiError
 
-router = APIRouter(prefix="/internal/payments", tags=["Internal Payments"], dependencies=[Depends(verify_internal_token)])
+router = APIRouter(prefix="/internal", tags=["Internal Payment"], dependencies=[Depends(internal_caller("order-service"))])
 
 
-@router.post("", response_model=InternalPaymentCreateView, status_code=status.HTTP_201_CREATED, dependencies=[Depends(internal_caller("order-service"))])
-async def create_payment(payload: InternalPaymentCreateBody, db: AsyncSession = Depends(get_db)) -> InternalPaymentCreateView:
-    existing_res = await db.execute(select(Payment).where(Payment.idempotency_key == payload.idempotency_key))
-    existing = existing_res.scalar_one_or_none()
-    if existing is not None:
-        if existing.order_id != payload.order_id or existing.amount != payload.amount:
-            raise AppException(status.HTTP_409_CONFLICT, "IDEMPOTENCY_CONFLICT", "Idempotency-Key đã được dùng cho giao dịch khác")
-        return InternalPaymentCreateView(
-            id=existing.id,
-            txn_ref=existing.txn_ref,
-            order_id=existing.order_id,
-            method=existing.method,
-            amount=existing.amount,
-            status=existing.status,
-            payment_url=existing.payment_url,
-        )
-
-    txn_ref = f"PAY3P{datetime.now(timezone.utc).strftime('%y%m%d%H%M%S')}{secrets.token_hex(3).upper()}"
-    initial_status = "PENDING" if payload.method == "VNPAY" else "COD_PENDING"
-    payment_url = None
-    if payload.method == "VNPAY":
-        if not get_settings().vnpay_configured:
-            raise AppException(
-                status.HTTP_409_CONFLICT,
-                "VNPAY_NOT_CONFIGURED",
-                "Thanh toán VNPay chưa được cấu hình, vui lòng chọn thanh toán khi nhận hàng (COD)",
-            )
-        payment_url = build_vnpay_payment_url(
-            txn_ref=txn_ref,
-            amount=payload.amount,
-            order_code=payload.order_code,
-            client_ip=payload.client_ip,
-        )
-
-    payment = Payment(
-        txn_ref=txn_ref,
-        order_id=payload.order_id,
-        order_code=payload.order_code,
-        user_id=payload.user_id,
-        method=payload.method,
-        amount=payload.amount,
-        status=initial_status,
-        idempotency_key=payload.idempotency_key,
-        payment_url=payment_url,
-    )
-    db.add(payment)
-    await db.flush()
-
-    db.add(
-        PaymentLog(
-            payment_id=payment.id,
-            event_type="CREATE_URL",
-            raw_payload={
-                "method": payload.method,
-                "amount": payload.amount,
-                "txn_ref": txn_ref,
-            },
-            is_valid_signature=True,
-        )
-    )
-    await db.commit()
-    await db.refresh(payment)
-
-    return InternalPaymentCreateView(
-        id=payment.id,
-        txn_ref=payment.txn_ref,
-        order_id=payment.order_id,
-        method=payment.method,
-        amount=payment.amount,
-        status=payment.status,
-        payment_url=payment.payment_url,
-    )
+class CreateAttempt(BaseModel):
+    order_id: UUID
+    order_code: str = Field(min_length=1, max_length=32)
+    user_id: UUID
+    amount: int = Field(strict=True)
+    order_deadline_at: AwareDatetime
+    client_ip: str = Field(max_length=100)
+    request_key: str = Field(min_length=8, max_length=160)
+    order_open: bool = True
 
 
-@router.post("/order/{order_id}/cod-paid", response_model=MessageView, dependencies=[Depends(internal_caller("order-service"))])
-async def mark_cod_paid(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> MessageView:
-    res = await db.execute(
-        select(Payment)
-        .where(Payment.order_id == order_id, Payment.method == "COD")
-        .order_by(Payment.created_at.desc())
-        .limit(1)
-        .with_for_update()
-    )
-    payment = res.scalar_one_or_none()
-    if payment is None:
-        raise AppException(status.HTTP_404_NOT_FOUND, "PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch COD cho đơn hàng")
-    if payment.status == "PAID":
-        return MessageView(message="Giao dịch COD đã thanh toán trước đó")
-    if payment.status != "COD_PENDING":
-        raise AppException(status.HTTP_409_CONFLICT, "INVALID_PAYMENT_STATE", "Trạng thái giao dịch không cho phép chốt thu hộ")
-
-    payment.status = "PAID"
-    payment.paid_at = datetime.now(timezone.utc)
-    db.add(
-        PaymentLog(
-            payment_id=payment.id,
-            event_type="COD_CONFIRM",
-            raw_payload={"confirmed_by": "shipping_delivered"},
-            is_valid_signature=True,
-        )
-    )
-    await db.commit()
-    return MessageView(message="Đã chốt thanh toán COD thành công")
+class CreateCOD(BaseModel):
+    order_id: UUID
+    order_code: str = Field(min_length=1, max_length=32)
+    user_id: UUID
+    amount: int = Field(ge=1, strict=True)
 
 
-@router.post("/order/{order_id}/cancel", response_model=MessageView, dependencies=[Depends(internal_caller("order-service"))])
-async def cancel_payment_by_order(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> MessageView:
-    res = await db.execute(
-        select(Payment)
-        .where(Payment.order_id == order_id)
-        .order_by(Payment.created_at.desc())
-        .limit(1)
-        .with_for_update()
-    )
-    payment = res.scalar_one_or_none()
-    if payment is None:
-        return MessageView(message="Không có giao dịch cần hủy")
-    if payment.status in {"CANCELLED", "FAILED"}:
-        return MessageView(message="Giao dịch đã đóng trước đó")
-    if payment.status == "PAID":
-        raise AppException(status.HTTP_409_CONFLICT, "PAYMENT_ALREADY_PAID", "Không thể hủy giao dịch đã thanh toán")
+class S5Order(BaseModel):
+    order_id: UUID
 
-    payment.status = "CANCELLED"
-    db.add(
-        PaymentLog(
-            payment_id=payment.id,
-            event_type="CANCEL",
-            raw_payload={"reason": "order_cancelled"},
-            is_valid_signature=True,
-        )
-    )
-    await db.commit()
-    return MessageView(message="Đã hủy giao dịch thanh toán chờ")
+
+class CancelCOD(BaseModel):
+    reason: str = Field(min_length=1, max_length=50)
+
+
+class RequestRefund(BaseModel):
+    attempt_id: UUID
+    order_id: UUID
+    role: Literal["COUNTED", "EXCESS"]
+    reason: Literal["ORDER_CANCELLED", "DELIVERY_FAILED", "LATE_PAYMENT", "DUPLICATE_PAYMENT"]
+    requested_by: Literal["CUSTOMER", "ADMIN", "SYSTEM"]
+    requested_by_id: UUID | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/payment-attempts", status_code=201)
+async def create_attempt(body: CreateAttempt, response: Response, db=Depends(get_db)):
+    response.status_code, value = await attempts.create(db, body)
+    response.headers["Cache-Control"] = "no-store"
+    return value
+
+
+@router.post("/payment-attempts/reconcile")
+async def s5(body: S5Order):
+    try:
+        return await reconcile.s5(body.order_id)
+    except TimeoutError as exc:
+        raise ApiError(503, "PAYMENT_UNAVAILABLE", "Không đọc được trạng thái thanh toán trong thời hạn") from exc
+
+
+@router.post("/cod-records", status_code=201)
+async def create_cod(body: CreateCOD, response: Response, db=Depends(get_db)):
+    response.status_code, value = await consumers.create_cod(db, body)
+    return value
+
+
+@router.post("/cod-records/{order_id}/cancel")
+async def cancel_cod(order_id: UUID, body: CancelCOD, db=Depends(get_db)):
+    return await consumers.cancel_cod(db, order_id)
+
+
+@router.post("/refunds", status_code=201)
+async def request_refund(body: RequestRefund, response: Response, db=Depends(get_db)):
+    response.status_code, value = await consumers.request_refund(db, body)
+    return value

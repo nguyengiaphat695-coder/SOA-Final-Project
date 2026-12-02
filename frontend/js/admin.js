@@ -556,63 +556,52 @@ async function loadAdminShipments() {
 }
 
 async function loadAdminPayments() {
-  const q = document.getElementById("admin-pay-q").value.trim();
-  const method = document.getElementById("admin-pay-method").value;
-  const statusFilter = document.getElementById("admin-pay-status").value;
-  const qs = new URLSearchParams({ page: String(pageState.payments), page_size: "10" });
-  if (q) qs.set("q", q);
-  if (method) qs.set("method", method);
-  if (statusFilter) qs.set("status", statusFilter);
+  const queue = document.getElementById("admin-pay-status").value;
+  const qs = new URLSearchParams({ page: String(pageState.payments), size: "10" });
+  if (queue) qs.set("queue", queue);
 
-  const data = await apiFetch(`/api/v1/payments/admin/all?${qs.toString()}`);
-  document.getElementById("kpi-payments").textContent = String(data.total);
   const tbody = document.getElementById("admin-payments-tbody");
-
-  tbody.innerHTML = (data.items || [])
-    .map(
-      (p) => `
+  try {
+    const data = await apiFetch(`/api/v1/admin/payments/attempts?${qs}`);
+    document.getElementById("kpi-payments").textContent = String(data.total);
+    tbody.innerHTML = data.items.length ? data.items.map((p) => `
       <tr class="hover:bg-gray-50/70">
         <td class="p-3 text-xs">
           <div class="font-mono font-bold text-gray-900">${escapeHtml(p.txn_ref)}</div>
-          <div class="text-gray-500 mt-0.5">Đơn: <span class="font-mono">${escapeHtml(p.order_code)}</span></div>
+          <div class="text-gray-500 mt-0.5">${escapeHtml(p.order_code)}</div>
         </td>
-        <td class="p-3 text-center text-xs font-bold">${escapeHtml(p.method)}</td>
-        <td class="p-3 text-right font-extrabold text-[#C92127]">${formatVnd(p.amount)}</td>
-        <td class="p-3 text-xs text-gray-600">
-          ${p.vnp_transaction_no ? `<div>GD VNPay: <span class="font-mono">${escapeHtml(p.vnp_transaction_no)}</span></div>` : "<div>—</div>"}
-          ${p.vnp_response_code ? `<div>Mã NH: ${escapeHtml(p.vnp_bank_code || "")} (RC: ${escapeHtml(p.vnp_response_code)})</div>` : ""}
-        </td>
+        <td class="p-3 text-center text-xs font-bold">VNPay</td>
+        <td class="p-3 text-right font-extrabold">${formatVnd(p.amount)}</td>
+        <td class="p-3 text-xs">${escapeHtml(p.review_flag || "—")}</td>
         <td class="p-3 text-center">${renderBadge(p.status, "payment")}</td>
         <td class="p-3 text-right">
-          ${
-            p.method === "COD" && p.status === "COD_PENDING"
-              ? `<button type="button" data-confirm-cod="${escapeHtml(p.id)}" class="btn-confirm-cod px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Xác nhận thu COD</button>`
-              : `<span class="text-xs text-gray-400">${p.paid_at ? formatDateTime(p.paid_at) : "—"}</span>`
-          }
+          ${p.status === "UNCERTAIN" || (p.review_flag === "CONFLICT" && ["FAILED", "EXPIRED"].includes(p.status))
+            ? `<button type="button" data-reconcile="${escapeHtml(p.attempt_id)}" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold">Đối soát</button>`
+            : "—"}
         </td>
       </tr>
-    `
-    )
-    .join("");
-
-  tbody.querySelectorAll(".btn-confirm-cod").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      try {
-        await apiFetch(`/api/v1/payments/admin/${encodeURIComponent(btn.dataset.confirmCod)}/confirm-cod`, {
-          method: "POST",
-        });
-        showToast("Đã xác nhận thu hộ COD & đồng bộ sang Order Service");
-        await Promise.allSettled([loadAdminPayments(), loadAdminOrders()]);
-      } catch (err) {
-        showToast(err.message || "Không thể xác nhận thu COD", "error");
-      }
+    `).join("") : '<tr><td colspan="6" class="p-4 text-center text-gray-500">Không có giao dịch trong hàng đợi.</td></tr>';
+    tbody.querySelectorAll("[data-reconcile]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          const result = await apiFetch(`/api/v1/admin/payments/attempts/${encodeURIComponent(btn.dataset.reconcile)}/reconcile`, { method: "POST" });
+          showToast(result.querydr === "SKIPPED_RATE_LIMIT" ? "Chưa đến lượt truy vấn tiếp theo." : "Đã cập nhật kết quả đối soát.");
+          await loadAdminPayments();
+        } catch (err) {
+          showToast(err.message || "Không thể đối soát giao dịch", "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
     });
-  });
-
-  renderPagination(document.getElementById("admin-payments-pagination"), data.page, data.total_pages, (p) => {
-    pageState.payments = p;
-    loadAdminPayments();
-  });
+    renderPagination(document.getElementById("admin-payments-pagination"), data.page, Math.ceil(data.total / data.size), (page) => {
+      pageState.payments = page;
+      loadAdminPayments();
+    });
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-rose-700">${escapeHtml(err.message || "Không tải được hàng đợi đối soát")}</td></tr>`;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -807,7 +796,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   await loadMetaLists();
-  // Shipments/payments tabs still read the baseline services until P6-05/P6-06; one failing tab must not break the others.
+  // Load operational tabs independently.
   const results = await Promise.allSettled([loadAdminBooks(), loadAdminOrders(), loadAdminVouchers(), loadAdminShipments(), loadAdminPayments()]);
   results.filter((r) => r.status === "rejected").forEach((r) => console.warn("admin tab", r.reason));
 });

@@ -1,4 +1,4 @@
-import { apiFetch, getToken, sessionReady } from "./api.js";
+import { apiFetch, generateIdempotencyKey, getToken, sessionReady } from "./api.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -18,6 +18,46 @@ const state = {
   page: 1,
   page_size: 8,
 };
+const paymentsInFlight = new Set();
+
+function payButton(order) {
+  if (order.status !== "PENDING_PAYMENT" || order.payment_method !== "VNPAY"
+      || Date.parse(order.payment_deadline_at) <= Date.now()) return "";
+  return `<button type="button" data-pay-order="${escapeHtml(order.id)}" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-bold">Thanh toán VNPay</button>`;
+}
+
+async function payOrder(button) {
+  const orderId = button.dataset.payOrder;
+  if (paymentsInFlight.has(orderId)) return;
+  const storageKey = `bookstore.payment.request.${orderId}`;
+  let key = sessionStorage.getItem(storageKey);
+  if (!key) {
+    key = generateIdempotencyKey();
+    sessionStorage.setItem(storageKey, key);
+  }
+  paymentsInFlight.add(orderId);
+  button.disabled = true;
+  try {
+    const result = await apiFetch(`/api/v1/orders/${encodeURIComponent(orderId)}/payments`, {
+      method: "POST", headers: { "Idempotency-Key": key },
+    });
+    sessionStorage.removeItem(storageKey);
+    if (result.payment_url) {
+      window.location.assign(result.payment_url);
+    } else {
+      showToast("Lần thử này không còn liên kết thanh toán. Kiểm tra trạng thái đơn trước khi thử lại.");
+    }
+  } catch (err) {
+    // A transport error or 5xx may follow a committed S4. Keep that key for the next retry.
+    if (err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) {
+      sessionStorage.removeItem(storageKey);
+    }
+    showToast(err.message || "Không thể kết nối thanh toán", "error");
+  } finally {
+    paymentsInFlight.delete(orderId);
+    button.disabled = false;
+  }
+}
 
 function canCancelOrder(order) {
   return order.status === "PENDING_PAYMENT" || order.status === "CONFIRMED"; // BR-CAN: customer, before packing
@@ -103,7 +143,7 @@ async function openOrderDetailModal(orderId) {
       <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700 border border-gray-200">${escapeHtml(order.payment_method)}</span>
     </div>
     ${order.cancel_note ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800"><strong>Lý do hủy:</strong> ${escapeHtml(order.cancel_note)}</div>` : ""}
-    ${order.status === "PENDING_PAYMENT" ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">Chờ thanh toán VNPay đến ${escapeHtml(formatDateTime(order.payment_deadline_at))}. Thanh toán trực tuyến mở ở giai đoạn sau; bạn có thể hủy đơn nếu không thanh toán.</div>` : ""}
+    ${order.status === "PENDING_PAYMENT" ? `<div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><span>Hạn thanh toán ${escapeHtml(formatDateTime(order.payment_deadline_at))}</span>${payButton(order)}</div>` : ""}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs space-y-1">
         <div class="font-bold text-gray-800 mb-1">Địa chỉ nhận hàng (đã chụp lúc đặt)</div>
@@ -144,6 +184,7 @@ async function openOrderDetailModal(orderId) {
     </div>
   `;
   bindFallbackImages(bodyEl);
+  bodyEl.querySelector("[data-pay-order]")?.addEventListener("click", (event) => payOrder(event.currentTarget));
 }
 
 function openCancelModal(orderId, orderCode) {
@@ -224,11 +265,7 @@ async function loadMyOrders() {
                 <span class="font-black text-lg text-[#C92127] ml-1">${formatVnd(order.total_amount)}</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                ${
-                  order.status === "PENDING_PAYMENT" && order.payment_url
-                    ? `<a href="${escapeHtml(order.payment_url)}" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">Thanh toán VNPay</a>`
-                    : ""
-                }
+                ${payButton(order)}
                 ${
                   canCancelOrder(order)
                     ? `<button type="button" data-cancel-id="${escapeHtml(order.id)}" data-cancel-code="${escapeHtml(order.order_code)}" class="btn-open-cancel px-3.5 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition">Hủy đơn</button>`
@@ -245,6 +282,9 @@ async function loadMyOrders() {
       .join("");
 
     bindFallbackImages(listEl);
+    listEl.querySelectorAll("[data-pay-order]").forEach((button) => {
+      button.addEventListener("click", () => payOrder(button));
+    });
 
     listEl.querySelectorAll(".btn-open-detail").forEach((btn) => {
       btn.addEventListener("click", () => openOrderDetailModal(btn.dataset.detailId));

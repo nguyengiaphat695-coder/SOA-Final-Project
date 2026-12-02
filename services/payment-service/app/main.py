@@ -1,4 +1,7 @@
-from contextlib import asynccontextmanager
+import asyncio
+import os
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import Depends, FastAPI, status
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -6,20 +9,40 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from bookstore_shared.request_context import AccessLogMiddleware, RequestIdMiddleware, configure_logging
-from app.database import Base, engine, get_db
+from app.database import engine, get_db
+from app.attempts import ROUTES
+from app import reconcile
 from app.exceptions import register_exception_handlers
-from app.routers import internal, payments
+from app.routers import admin, internal, payments
 from app.schemas import HealthView
+from bookstore_shared.http_client import InternalClient
+from bookstore_shared.outbox import HttpEventSender, OutboxWorker
 
 settings = get_settings()
 configure_logging("payment-service")
 
 
+def _test_crash_after_send(event):
+    if event.event_type == "ATTEMPT_PAID" and event.attempts == 1 and event.request_id == "test-payment-outbox-after-send":
+        os._exit(3)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield
+    stop = asyncio.Event()
+    client = InternalClient(settings.service_name, settings.internal_service_token)
+    sender = HttpEventSender(client, {"order": settings.order_service_url.rstrip("/")}, ROUTES)
+    hooks = {"after_send": _test_crash_after_send} if settings.payment_test_profile else None
+    worker = OutboxWorker(engine, sender, destinations=("order",), hooks=hooks)
+    tasks = [asyncio.create_task(worker.run_forever(stop)), asyncio.create_task(reconcile.worker_loop(stop))]
+    try:
+        yield
+    finally:
+        stop.set()
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(asyncio.gather(*tasks), timeout=12)
+        await client.aclose()
+        await engine.dispose()
 
 
 app = FastAPI(
@@ -36,6 +59,7 @@ app.add_middleware(RequestIdMiddleware)
 register_exception_handlers(app)
 app.include_router(payments.router)
 app.include_router(internal.router)
+app.include_router(admin.router)
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 

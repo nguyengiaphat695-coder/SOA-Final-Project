@@ -2,7 +2,7 @@
 
 > **Ngày:** 01/12/2026. **Baseline mã nguồn:** commit `dc88e72` (không đổi). **Người lập:** nhóm dự án (hỗ trợ bởi Claude). **Software Architect đã phê duyệt ngày 01/12/2026** (mục 0).
 > **Phạm vi tài liệu:** thiết kế. Gate này **không** sửa mã nguồn nghiệp vụ, **không** chạy migration, **không** xóa volume, **không** cấu hình credentials thật, **không** commit/push.
-> **Không** có xác nhận nào của giảng viên được ghi nhận trong tài liệu này. VNPay, Gmail, ngrok và DDL trên PostgreSQL vẫn **NOT VERIFIED**.
+> Phê duyệt ngày 01/12/2026 áp dụng cho baseline thiết kế. Trạng thái bằng chứng tích hợp ngày 02/12/2026 nằm trong [báo cáo nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md). Chưa có xác nhận phạm vi của giảng viên.
 > **Tài liệu được kiểm:** [`BUSINESS_RULES.md`](BUSINESS_RULES.md) → [`USE_CASE_SPECIFICATION.md`](USE_CASE_SPECIFICATION.md) → [`ERD_SPECIFICATION.md`](ERD_SPECIFICATION.md) → [`MICROSERVICES_ARCHITECTURE.md`](MICROSERVICES_ARCHITECTURE.md) → [`API_SPECIFICATION.md`](API_SPECIFICATION.md) → tiêu chí nghiệm thu. **Kế hoạch triển khai:** [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
 ## 0. Quyết định của Software Architect (01/12/2026)
@@ -30,6 +30,33 @@ Architect đã kiểm tra trực tiếp tám tài liệu bàn giao, tính toàn 
 - **Áp dụng quyết định G-05/D-45 cho Order.** Chi tiết và hủy đơn của khách trả cùng `404 ORDER_NOT_FOUND` cho ID không tồn tại và ID thuộc khách khác. Đồng bộ các mô tả còn ghi `403` vì §1.1 API và G-05 yêu cầu che sự tồn tại của tài nguyên. `403` của xác thực phân quyền ở vai trò và tài khoản vẫn theo quy tắc từng endpoint.
 - **Nghiệm thu cuối P6-04 (01/12/2026): CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED.** Architect chấp thuận D-47, D-48, G-05, AC-OBX-02/03 trong phạm vi consumer đã kiểm và bằng chứng kết hợp của bản đóng. Hồi quy tích lũy ghi 337 PASS, 1 FAIL, 0 SKIP, 6 XFAIL. Ca Cart từng lỗi đã đạt trong lượt chạy riêng sau sửa đồng bộ test. Theo dõi tích hợp ở các phase đã giao và tạo checkpoint Git cục bộ. [Báo cáo nghiệm thu P6-04](P6_04_VERIFICATION_REPORT.md)
 
+### 0.2. Quyết định P6-05 theo N-04 (Architect review, 01/12/2026)
+
+Architect phê duyệt triển khai P6-05 theo bản sửa 2 và văn bản ủy quyền cuối ngày 01/12/2026. D-49…D-60 có hiệu lực cùng các điều kiện dưới đây.
+
+| Mã | Blocker | Trạng thái | Nội dung đã đưa vào thiết kế |
+|---|---|---|---|
+| D-49 | B-01 | **APPROVED WITH CORRECTIONS** | Hợp đồng S5 hợp nhất dùng `attempt_id`, `amount`, `evidence`, `money_received`, `countable`, `paid_attempt_id`, `open_count`, `snapshot_at`, `querydr`. Lần thử đang/đã hoàn không bao giờ được dùng để xác nhận đơn. Phản hồi lấy từ một snapshot. Lỗi S5 khác danh sách rỗng. S5 và `ATTEMPT_PAID` dùng chung một thủ tục dưới khóa dòng đơn. API 2.4 + mục 3, ARCH 5.4 + P1, SEQ-04 (nhãn trong draw.io; PNG/PDF chưa xuất lại) |
+| D-50 | B-02 | **APPROVED** | `CREATE_COD`, `CANCEL_COD` (idempotent, dấu đã hủy) chuyển từ P6-06 sang P6-05. Chỉ bật đích `payment` khi `CREATE_COD`, `CANCEL_COD`, `REQUEST_REFUND` đều được kiểm chứng. D-47 giữ đúng phạm vi: không bỏ qua consumer đang lỗi, ngừng hoặc đang backoff. Thu COD khi giao, đối soát và UI COD ở P6-06/P6-08 |
+| D-51 | B-03 | **APPROVED** | Notification hỗ trợ `PAYMENT_CONFIRMED`, `REFUND_REQUESTED`, idempotent theo `event_key`, không chặn FIFO. Thư hoàn tiền chỉ báo đã ghi nhận yêu cầu (mô phỏng), BR-REF-08 |
+| D-52 | B-04 | **APPROVED WITH CONDITIONS** | `legacy_payments`, `legacy_payment_logs` chỉ đọc, ngoài 35 bảng nghiệp vụ. Bảo toàn dữ liệu, UUID, liên kết, hash, số dòng. Downgrade từ chối khi có dữ liệu nghiệp vụ mới hoặc bất kỳ dòng backfill nào khác bản chiếu gốc; khi đó chỉ dùng quy trình backup/restore đã duyệt. ERD 5.4.1, 10.2 |
+| D-53 | B-05 | **APPROVED** | Payment bỏ `create_all`, dùng Alembic và migration guard theo mẫu Order. Chỉ thử trên volume mới của P6-05; không tác động volume demo Gmail, volume P6-04, dữ liệu legacy |
+| D-54 | B-06 | **APPROVED** | Ánh xạ bền vững `(order_id, request_key)` → `attempt_id` kèm hash nội dung, bảng `payment_attempt_requests`. Cùng khóa luôn trả cùng lần thử; khóa mới mới được tạo lần thử mới; không tạo lần thử khi đã có tiền hoặc còn lần thử chưa đối soát. FK kép bảo đảm cùng đơn. Replay kiểm trạng thái hiện tại của đơn, lần thử và bằng chứng thu tiền trên toàn đơn. ERD 5.4.2, BR-PAY-02, API S4. Phân tích phương án: báo cáo P6-05 mục 6.2 |
+| D-55 | B-07, B-09 | **APPROVED WITH CONDITIONS** | `VNPAY_QUERYDR_TRUSTED` mặc định `false`. QueryDR chỉ đổi trạng thái tiền khi khớp chữ ký, merchant, `vnp_TxnRef`, số tiền và điều kiện nghiệp vụ. Mock ký bằng secret test không phải bằng chứng VNPay. Giới hạn tần suất an toàn khi đồng thời, không gọi mạng khi giữ khóa. Kiểm V-11 (mã `94`). Ngân sách QueryDR ≤ 6 s trong S5, kiểm deadline tổng của S5. Ưu tiên dùng lại credentials Sandbox sẵn có |
+| D-56 | B-08 | **APPROVED WITH CONDITIONS** | Trong ân hạn, S5 lỗi không đổi đơn. Từ T0+35 không xác nhận được thanh toán → `PAYMENT_UNCONFIRMED`, trả kho/voucher đúng một lần; tiền đến sau thành khoản dư được hoàn, không hồi sinh đơn. `PAYMENT_EXPIRED` chỉ khi không có lần thử (đơn không phải legacy) hoặc mọi lần thử `FAILED`/`EXPIRED`. BR-RCN-06, ARCH P13 |
+| D-57 | B-10, B-11 | **APPROVED WITH CONDITIONS** | Giữ D-48 và cờ `PAYMENT_EXPIRY_ENABLED`. Không bật job hết hạn trên dữ liệu legacy trước khi migration và đối soát được duyệt. Chữ ký tạo bằng secret test không phải bằng chứng tiền thật; giao dịch legacy thiếu bằng chứng tin cậy → `UNCERTAIN`/danh sách đối soát. Dữ liệu vi phạm ràng buộc → dừng có kiểm soát. BR-MIG-04, ERD 10.4 |
+| D-58 | B-13, B-14, B-15, mục C | **APPROVED** | Phân tích tham số một lần, từ chối tên trùng. Sai `vnp_TmnCode` → từ chối, không đổi trạng thái tiền. Một `vnp_TransactionNo` không được ghi nhận `PAID` cho hai lần thử. Dữ liệu thiếu, mã không nhận diện, mâu thuẫn → không tự thành `PAID`/`FAILED`. `paid_at` chỉ theo thời điểm VNPay. Tin muộn/sai thứ tự không làm lùi trạng thái đã xác minh. `vnp_TxnRef` có tiền tố `BS3P`. PAY so khớp chính xác hai URL Sandbox trong BR-PAY-04. QueryDR giữ một URL Sandbox riêng theo D-55. Cấu hình merchant do human operator quản lý. Mã 99 là chính sách BookStore3P cho dữ liệu trùng tên, sai merchant, thiếu hoặc không hợp lệ và chưa hoàn tất; 02 chỉ dùng cho tin lặp hợp lệ. IPN, QueryDR và Admin dùng chung ràng buộc chống trùng giao dịch. BR-PAY-06/07/08, ARCH 7.1, P10–P12 |
+| D-59 | B-12, B-18 | **APPROVED** | Chỉ đổi kỳ vọng test baseline khi có căn cứ từ thiết kế đã duyệt, lưu kết quả trước/sau, không xóa test, không nới khẳng định tiền và tồn. Điều khiển mốc thời gian chỉ trên stack test, không đổi mốc 15/28/30/35 phút, hạn chế `sleep`. Vector chữ ký cố định tính độc lập với mã triển khai. Mock provider chỉ dành cho test |
+| D-60 | B-16, B-17 | **APPROVED** | Bên nhận không đòi `aggregate_seq` liên tục; idempotency theo khóa tự nhiên và chuyển trạng thái có điều kiện. Sửa tối thiểu frontend bị ảnh hưởng bởi API Payment mới, không gọi endpoint đã xóa, không hiển thị chức năng chưa hỗ trợ như đã hoạt động, không mở rộng UI ngoài P6-05 |
+
+**Tiêu chí nghiệm thu bổ sung đã được duyệt** (Business Rules §11.1): AC-PAY-13/14/15, AC-RCN-06/07, AC-COD-03, AC-NTF-09. Mục tiêu hiện hành là 111 AC và 35 bảng nghiệp vụ, cùng hai bảng lưu trữ riêng. Các số liệu baseline 104 AC và 34 bảng được giữ ở các mục mô tả lần chốt ban đầu. Các AC mới chờ bằng chứng kiểm thử.
+
+**Bằng chứng Gmail:** Architect chấp thuận giữ hai file `evidence/gmail-smtp/*.txt` cục bộ, chưa commit. Gmail thật **PASS trong phạm vi localhost**; P6-02 giữ **CONDITIONAL PASS**.
+
+**VNPay Sandbox:** human operator xác nhận đang giữ `VNPAY_TMN_CODE`/`VNPAY_HASH_SECRET` đăng ký cho bài Seminar. Hiệu lực, Return URL localhost, QueryDR và IPN cho BookStore3P vẫn **NOT VERIFIED**. Chưa thực hiện giao dịch Sandbox nào.
+
+**Cập nhật tích hợp 02/12/2026 (D-51, D-55, D-56, D-58).** V00–V03 và luồng Gmail xác thực/xác nhận thanh toán qua HTTPS có bằng chứng thật. QueryDR V05/V06/V11 còn BLOCKED, giữ trust tắt. V10 có hai mẫu hợp lệ và E-28 ở phạm vi provider còn mở. AC-MIG-01 vẫn NOT PASSED. [Ma trận V00–V11 và bằng chứng nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md)
+
 ## 1. Tóm tắt điều hành
 
 | Hạng mục | Kết quả |
@@ -49,7 +76,7 @@ Architect đã kiểm tra trực tiếp tám tài liệu bàn giao, tính toàn 
 3. **Outbox nhận việc bằng lease:** không giữ khóa khi gọi mạng, không bỏ qua sự kiện đầu hàng đợi, worker chết không làm kẹt, gửi trùng không gây tác động trùng.
 4. **Thanh toán đồng thời:** chín tình huống (P1–P9) được chốt bằng khóa dòng đơn, cập nhật có điều kiện, FIFO theo đơn và bảng `order_refund_requests` của Order.
 
-## 2. Phạm vi chính thức (đóng băng)
+## 2. Phạm vi tại baseline đóng băng
 
 **Hệ thống:** nhà sách trực tuyến bán sách giấy cho khách lẻ tại Việt Nam, một kho, thanh toán COD và VNPay Sandbox, vận chuyển mô phỏng, hoàn tiền thủ công mô phỏng.
 
@@ -119,7 +146,7 @@ Sinh tự động từ đặc tả Use Case, ma trận UC → bảng của ERD (
 | UC09 | Quản lý giỏ hàng | MUST | BR-CART-01…05 | FR-CART-01, FR-CART-02 | AC-CART-01, AC-CART-02 | cart_items, carts | 5 (Catalog, Order) | S1 | — | P6-04 |
 | UC10 | Đặt hàng | MUST | BR-CHK-01…10, BR-PRC-01…03, BR-ORD-01…03, BR-INV-06…08/17, BR-VOU-03…09, BR-SHP-01, BR-OBX-01…08, REC-01 | FR-ORD-01…04, FR-INV-03, FR-VOU-03, FR-SHP-01, FR-SHP-02 | AC-CHK-01…06, AC-INV-01/07/08/09, AC-VOU-01, AC-SHP-05, AC-OBX-01/03 | carts, idempotency_keys, inventory_logs, order_items, orders, outbox_events, stock_reservation_items, stock_reservations, voucher_redemptions, vouchers | 12 (Auth, Catalog, Notification, Order, Payment, Shipping) | S1, S2, S3, S4, S9, A2, A3, A4, A5 | SEQ-02, SEQ-03 | P6-04 |
 | UC11 | Áp dụng mã giảm giá | MUST | BR-VOU-03…08, 14, 17 | FR-VOU-02 | AC-VOU-04, AC-VOU-08, AC-SHP-05 | voucher_redemptions, vouchers | 3 (Auth, Order) | S9 | SEQ-02 | P6-04 |
-| UC12 | Thanh toán đơn hàng qua VNPay | MUST | BR-PAY-01…15, BR-RCN-01/05, BR-CHK-07/09, BR-REF-02 | FR-PAY-01…04, FR-ORD-03 | AC-PAY-01…09, AC-CHK-04, AC-OPS-01 | orders, outbox_events, payment_attempts, payment_logs | 9 (Notification, Order, Payment, Shipping) | S4, A3, A5, A6, X1, X2 | SEQ-03, SEQ-04 | P6-05 |
+| UC12 | Thanh toán đơn hàng qua VNPay | MUST | BR-PAY-01…15, BR-RCN-01/05, BR-CHK-07/09, BR-REF-02 | FR-PAY-01…04, FR-ORD-03 | AC-PAY-01…09, AC-PAY-13…15, AC-CHK-04, AC-OPS-01 | orders, outbox_events, payment_attempts, payment_attempt_requests, payment_logs | 9 (Notification, Order, Payment, Shipping) | S4, A3, A5, A6, X1, X2 | SEQ-03, SEQ-04 | P6-05 |
 | UC13 | Theo dõi đơn hàng | MUST | BR-ORD-03/06, BR-CHK-08, BR-PAY-11, INV-A-01 | FR-ORD-05, FR-ORD-08, FR-SHP-07 | AC-ORD-01, AC-ORD-02, AC-PAY-12 | cod_records, order_status_history, orders | 4 (Order, Payment, Shipping) | — | — | P6-04 |
 | UC14 | Hủy đơn hàng | MUST | BR-CAN-01…04, BR-VOU-11, BR-REF-02, BR-OBX-02 | FR-ORD-06, FR-INV-03, FR-VOU-03 | AC-CAN-01/02/03, AC-VOU-02/05/07, AC-OBX-02 | inventory_logs, order_refund_requests, order_status_history, orders, outbox_events, payment_attempts, refunds, stock_reservation_items, stock_reservations, voucher_redemptions, vouchers | 6 (Catalog, Notification, Order, Payment, Shipping) | A2, A3, A4, A5 | SEQ-05 | P6-04 |
 | UC15 | Đánh giá sách đã mua | MUST | BR-REV-01…13 | FR-REV-01, FR-REV-02 | AC-REV-01/02/04/05/06/07 | books, review_moderations, reviews | 4 (Catalog, Order) | S6 | — | P6-07 |
@@ -131,16 +158,18 @@ Sinh tự động từ đặc tả Use Case, ma trận UC → bảng của ERD (
 | UC21 | Xử lý đơn hàng | MUST | BR-ORD-03/04/05, BR-CAN-01…04, BR-ADM-01/02 | FR-ORD-07, FR-ORD-08, FR-ADM-01 | AC-ORD-03, AC-CAN-03, AC-ADM-01 | inventory_logs, order_status_history, orders, stock_reservation_items, stock_reservations, voucher_redemptions, vouchers | 8 (Catalog, Order, Payment, Shipping) | A2 | SEQ-05, SEQ-06 | P6-04 |
 | UC22 | Cập nhật vận chuyển | MUST | BR-SHP-03…08/11/13, BR-INV-09/16, BR-COD-02 | FR-SHP-03/04/05, FR-INV-03, FR-PAY-06 | AC-SHP-01/02/03/06, AC-INV-03/06 | cod_records, inventory_logs, outbox_events, shipments, stock_reservation_items, stock_reservations, tracking_events | 9 (Catalog, Notification, Order, Payment, Shipping) | S7, S8, A2, A4, A5 | SEQ-06, SEQ-07 | P6-06 |
 | UC23 | Nhận và kiểm tra hàng hoàn | MUST | BR-SHP-09, BR-INV-11/12, BR-REF-02/04, BR-VOU-12, BR-COD-04 | FR-INV-04, FR-SHP-06 | AC-INV-04, AC-VOU-03 | inventory_logs, order_items, order_refund_requests, outbox_events, payment_attempts, refunds, shipments, voucher_redemptions, vouchers | 6 (Catalog, Order, Payment, Shipping) | A2, A3, A4 | SEQ-07 | P6-06 |
-| UC24 | Đối soát giao dịch VNPay | MUST | BR-RCN-01…09, BR-PAY-08 | FR-PAY-05, FR-PAY-08, FR-ADM-01 | AC-RCN-01/05, AC-PAY-07/08, AC-ADM-01 | orders, payment_attempts, payment_logs | 5 (Order, Payment) | A6 | SEQ-04 | P6-05 |
+| UC24 | Đối soát giao dịch VNPay | MUST | BR-RCN-01…09, BR-PAY-08 | FR-PAY-05, FR-PAY-08, FR-ADM-01 | AC-RCN-01/05/07, AC-PAY-07/08/14, AC-ADM-01 | orders, payment_attempts, payment_logs | 5 (Order, Payment) | A6 | SEQ-04 | P6-05 |
 | UC25 | Đối soát tiền COD | MUST | BR-COD-01…06 | FR-PAY-06, FR-PAY-08 | AC-COD-01, AC-COD-02 | cod_records | 2 (Payment) | — | SEQ-06 | P6-06 |
 | UC26 | Xử lý hoàn tiền | MUST | BR-REF-01…08, BR-PAY-11/12 | FR-PAY-07, FR-PAY-08 | AC-REF-01/02, AC-PAY-05, AC-PAY-10 | order_refund_requests, payment_attempts, refunds | 4 (Notification, Order, Payment) | A5, A6 | SEQ-05, SEQ-07 | P6-06 |
 | UC27 | Quản lý voucher | MUST | BR-VOU-01/02/10/15, BR-ADM-01 | FR-VOU-01 | AC-VOU-06 | voucher_redemptions, vouchers | 3 (Order) | — | — | P6-04 |
 | UC28 | Xem dashboard kinh doanh | SHOULD | BR-RPT-01…07, BR-INV-15 | FR-RPT-01, FR-INV-06 | AC-RPT-01, AC-RPT-02, AC-INV-11 | books, cod_records, orders, payment_attempts, refunds | 3 (Catalog, Order, Payment) | — | — | P6-09 |
 | UC29 | Theo dõi và gửi lại thư lỗi | SHOULD | BR-NTF-07/14/15 | FR-NTF-08 | AC-NTF-06 | notifications | 2 (Notification) | X4 | — | P6-02 |
-| UC30 | Hủy đơn quá hạn thanh toán | MUST | BR-PAY-03/13/15, BR-RCN-06, BR-VOU-11, INV-S-09, REC-09/16 | FR-ORD-09, FR-PAY-05, FR-VOU-03, FR-INV-03 | AC-RCN-02/03/04, AC-VOU-02, AC-PAY-11 | inventory_logs, order_refund_requests, payment_attempts, payment_logs, refunds, stock_reservation_items, stock_reservations, voucher_redemptions, vouchers | 4 (Catalog, Order, Payment) | S5, A2, A4, A6 | SEQ-04 | P6-05 |
+| UC30 | Hủy đơn quá hạn thanh toán | MUST | BR-PAY-03/13/15, BR-RCN-06, BR-VOU-11, INV-S-09, REC-09/16 | FR-ORD-09, FR-PAY-05, FR-VOU-03, FR-INV-03 | AC-RCN-02/03/04/06, AC-VOU-02, AC-PAY-11 | inventory_logs, order_refund_requests, payment_attempts, payment_logs, refunds, stock_reservation_items, stock_reservations, voucher_redemptions, vouchers | 4 (Catalog, Order, Payment) | S5, A2, A4, A6 | SEQ-04 | P6-05 |
 | UC31 | Xác minh kết quả thanh toán với VNPay | MUST | BR-RCN-01…09 | FR-PAY-05 | AC-RCN-01, AC-RCN-05, AC-PAY-08 | payment_attempts, payment_logs | 2 (Payment) | X3 | SEQ-04 | P6-05 |
 
-## 6. Kết quả kiểm tra chéo
+Các AC bổ sung của D-50/D-51: UC10/UC14 → AC-COD-03 (cod_records), UC12/UC14 → AC-NTF-09 (notifications, outbox_events).
+
+## 6. Kết quả kiểm tra chéo (baseline)
 
 Kiểm bằng script đọc trực tiếp tài liệu và mô hình (`gate_xcheck.py`, `trace.py`, `ucs_build.py`, `erd/doc.py`, `erd/null_audit.py`, `erd/check_cases.py`, `arch/doc.py`, `arch/build.py`), sau đó đọc lại nội dung các điểm giao nhau. Kết quả **sau** khi sửa mục 4:
 
@@ -232,7 +261,7 @@ Nguồn: mức ưu tiên Architect đã duyệt (`BUSINESS_RULES.md` mục 3, 15
 | REPRO-09 | Tồn: `[10, 8, 6, 11, 61]` | Tồn: `[10, 8, 8, 8, 10]` | BR-INV-07, BR-INV-08 | P6-03 |
 | REPRO-10 | Tra mã vận đơn công khai trả tên, SĐT, địa chỉ, mã khách, mã đơn | Chỉ mã vận đơn, trạng thái, dòng thời gian, tỉnh/thành, ngày giao dự kiến; không có tên người nhận | BR-SHP-12 | P6-06 |
 | REPRO-11 | Order chết sau giữ kho: tồn 10 → 7, không có đơn, gửi lại `409 ORDER_IN_PROGRESS` mãi | Sau khi Order khởi động lại, ở lần quét phục hồi đầu tiên (mục tiêu ≤ 3 phút): tồn về 10, đơn `FAILED` (ẩn); gửi lại cùng khóa → `201` với **mã đơn mới**; lệnh giữ đến muộn của mã cũ bị từ chối | REC-01, BR-CHK-04, BR-INV-17 | P6-04 |
-| REPRO-12 | Đơn VNPay chưa trả giữ kho vô thời hạn; không có liên kết ở chi tiết đơn; domain `sandbox.vnpaytest.vn` | Chi tiết đơn có nút "Thanh toán" (tạo/lấy lần thử); domain `sandbox.vnpayment.vn`; quá 30 + 5 phút → `CANCELLED`, tồn trả lại. Giỏ vẫn được xóa khi tạo đơn (D-09) | BR-PAY-02/04, BR-RCN-06 | P6-05 |
+| REPRO-12 | Đơn VNPay chưa trả giữ kho vô thời hạn; không có liên kết ở chi tiết đơn; domain `sandbox.vnpaytest.vn` | Chi tiết đơn có nút "Thanh toán" (tạo/lấy lần thử); URL PAY theo allowlist của BR-PAY-04; quá 30 + 5 phút → `CANCELLED`, tồn trả lại. Giỏ vẫn được xóa khi tạo đơn (D-09) | BR-PAY-02/04, BR-RCN-06 | P6-05 |
 
 ## 9. Ba sơ đồ chính thức và bộ sơ đồ chi tiết
 
@@ -241,7 +270,7 @@ Ba sơ đồ **chính thức** dùng để trình bày trước giảng viên:
 | Sơ đồ | Tệp | Nội dung |
 |---|---|---|
 | **UC-00** Tổng quan Use Case | [`diagrams/usecase/UC-00_TongQuan.png`](diagrams/usecase/UC-00_TongQuan.png) | 31 Use Case, 6 tác nhân, quan hệ include/extend |
-| **ERD-00** Tổng quan dữ liệu | [`diagrams/erd/ERD-00_TongQuan.png`](diagrams/erd/ERD-00_TongQuan.png) | 6 vùng sở hữu dữ liệu, 34 bảng, tham chiếu logic liên database có tên cột |
+| **ERD-00** Tổng quan dữ liệu | [Nguồn draw.io](diagrams/erd/BookStore3P_ERD.drawio) | 6 vùng sở hữu, 35 bảng nghiệp vụ và 2 bảng lưu trữ. Bản xuất ERD-00/04 cần cập nhật sau D-54. |
 | **ARCH-01** Tổng quan kiến trúc | [`diagrams/architecture/ARCH-01_TongQuan.png`](diagrams/architecture/ARCH-01_TongQuan.png) | Gateway, 6 service, 6 database, giám sát, ngrok, VNPay, Gmail |
 
 ![UC-00](diagrams/usecase/UC-00_TongQuan.png)
@@ -264,10 +293,10 @@ Ba sơ đồ **chính thức** dùng để trình bày trước giảng viên:
 
 | Tiêu chí (điểm) | Bằng chứng thiết kế | Cần ở Phase 06 | Đánh giá ở cấp thiết kế |
 |---|---|---|---|
-| TC1 Phân tích và thiết kế (1.5) | BR, 31 Use Case + đặc tả, ERD 34 bảng + từ điển + ràng buộc, kiến trúc, 7 sơ đồ tuần tự, API, gate này | Cập nhật README/báo cáo theo thiết kế | Đáp ứng |
+| TC1 Phân tích và thiết kế (1.5) | BR, 31 Use Case + đặc tả, ERD 35 bảng nghiệp vụ + từ điển + ràng buộc, kiến trúc, 7 sơ đồ tuần tự, API, gate này | Cập nhật README/báo cáo theo thiết kế | Đáp ứng ở thiết kế |
 | TC2 Kiến trúc Microservices (1.5) | 6 service theo năng lực, database-per-service, Gateway, Saga điều phối, outbox lease, phân tích coupling/autonomy (ARCH §3) | Mã đúng ranh giới; thêm Notification | Đáp ứng |
-| TC3 Chức năng và nghiệp vụ (1.5) | 104 AC đo được, luồng ngoại lệ, REPRO-01…12 | Triển khai, chạy AC | Thiết kế đủ; chưa kiểm chứng |
-| TC4 Giao tiếp và tích hợp (1.0) | 19 luồng có timeout/retry/idempotency/xử lý lỗi; hợp đồng VNPay đối chiếu tài liệu chính thức; SMTP; ngrok | V-01…V-10, G-01…G-03 với credentials thật | Thiết kế đủ; tích hợp **NOT VERIFIED** |
+| TC3 Chức năng và nghiệp vụ (1.5) | 111 AC mục tiêu, luồng ngoại lệ, REPRO-01…12 | Triển khai, chạy AC | Đối chiếu báo cáo kiểm chứng từng phase |
+| TC4 Giao tiếp và tích hợp (1.0) | 19 luồng có timeout/retry/idempotency/xử lý lỗi và hợp đồng tích hợp | [Ma trận V00–V11 và Gmail](P6_05_FINAL_ACCEPTANCE_REPORT.md) | PAY, IPN, Return và một luồng Gmail qua HTTPS **PASS thực tế**. QueryDR **BLOCKED** |
 | TC5 Dữ liệu và bảo mật (1.0) | CHECK hai trị, JWT + refresh xoay vòng, RBAC, kiểm chủ sở hữu từng service, token nội bộ, token trong fragment, PII | Triển khai, test phân quyền (AC-PAY-12, AC-ORD-02) | Đáp ứng |
 | TC6 Đóng gói và triển khai (1.0) | Compose 6 service + hạ tầng, profile, healthcheck, thứ tự khởi động, kế hoạch migration an toàn | Container Notification, Alembic, profile `public` | Thiết kế đủ |
 | TC7 Giám sát (1.0) | Chỉ số kỹ thuật + nghiệp vụ (đơn treo, outbox tồn đọng, UNCERTAIN, thư lỗi, hoàn tiền chờ, COD chưa đối soát), log có `request_id` | Metric, dashboard | Thiết kế đủ |
@@ -286,7 +315,7 @@ Ba sơ đồ **chính thức** dùng để trình bày trước giảng viên:
 | Không có sơ đồ kiến trúc hoặc tài liệu phân tích (Use Case, Database) | 8.0 | UC-00, ERD-00, ARCH-01 + bộ chi tiết + 5 tài liệu đặc tả | Đáp ứng |
 | Không truy cập được từ Internet (ngrok hoặc tương đương) | 8.5 | ngrok profile `public`, `PUBLIC_BASE_URL`, IPN qua URL công khai | **NOT VERIFIED** (P6-10) |
 
-**Seminar (O-05):** công nghệ seminar vẫn **UNKNOWN** cho đến khi có thông tin chính thức; không ảnh hưởng thứ tự P6-00 … P6-04.
+**Seminar (O-05):** VNPay Sandbox với Python/FastAPI (human operator xác nhận; tham khảo `FogzxJE/vnpay-sandbox-python`). Credentials do operator giữ cục bộ; hiệu lực credentials và cấu hình provider **NOT VERIFIED**. Không ảnh hưởng thứ tự P6-00 … P6-04.
 
 ## 11. Rủi ro còn lại và mục NOT VERIFIED
 
@@ -304,20 +333,20 @@ Ba sơ đồ **chính thức** dùng để trình bày trước giảng viên:
 | RR-08 | Worker dựa trên đồng hồ máy chủ | Hết hạn lệch vài giây | Đồng bộ giờ hệ điều hành (R-08) |
 | RR-09 | Thiết kế chưa chạy | Lỗi phát hiện muộn | Phase 06 chia giai đoạn nhỏ, mỗi giai đoạn có test hồi quy (R-09) |
 
-### 11.2. NOT VERIFIED (không được đánh dấu VERIFIED khi chưa có bằng chứng thực tế)
+### 11.2. Bằng chứng tích hợp và hạng mục còn mở
 
-| Mục | Vì sao chưa kiểm | Kiểm ở |
+| Mục | Trạng thái bằng chứng | Kiểm ở |
 |---|---|---|
-| VNPay Sandbox: PAY, IPN, Return, QueryDR (V-01 … V-10) | Chưa có `vnp_TmnCode`/`vnp_HashSecret` sandbox | P6-05, P6-10 |
-| Chữ ký QueryDR — thuật toán `hashWithSecureType` (O-06) | Tài liệu chính thức không nêu rõ; cần gọi thật | V-05 |
-| Phạm vi duy nhất của `vnp_TransactionNo` (E-28) | Cần quan sát nhiều giao dịch thật | V-10 |
-| Gmail SMTP (G-01 … G-03) | Chưa có tài khoản/App Password (O-04) | P6-02, P6-10 |
-| ngrok: URL công khai, IPN tới được, trang inspect tắt | Chưa chạy | P6-10 |
-| DDL trên PostgreSQL 16 (34 bảng, CHECK, chỉ mục một phần, trigger) | Mới kiểm logic CHECK trên SQLite | P6-00 (PostgreSQL tạm) |
-| Migration trên dữ liệu baseline, kế hoạch khôi phục | Chưa diễn tập | P6-00, P6-10 |
+| VNPay Sandbox PAY, IPN, Return, hủy | **PASS thực tế** trên merchant mới, V00–V03 | P6-05 |
+| Chữ ký và phản hồi QueryDR (O-06, AC-RCN-05) | **BLOCKED**. API 502, phản hồi unsigned 99, nguyên nhân chưa xác định | V05/V06/V11, P6-10 |
+| Phạm vi duy nhất của `vnp_TransactionNo` (E-28) | Hai giao dịch khác số. Phạm vi provider **NOT VERIFIED** | V10, P6-10 |
+| Gmail SMTP | **PASS thực tế** cho xác thực qua HTTPS và xác nhận thanh toán của một khách hàng | P6-05. Thiết bị và ca còn lại theo P6-10 |
+| ngrok và IPN HTTPS | **PASS thực tế** cho truy cập công khai và IPN. Kiểm vận hành đầy đủ tại P6-10 | P6-05, P6-10 |
+| DDL trên PostgreSQL 16 | **PASS tự động** trên database mới theo các test schema và migration | P6-00, P6-05 |
+| Migration trên dữ liệu baseline, khôi phục | Bước mở rộng đã diễn tập. **AC-MIG-01 NOT PASSED**, hai COD PAID thiếu bằng chứng Shipping | P6-10 |
 | Ngân sách thời gian 22,6 s và lease 30 s | Số liệu thiết kế, chưa đo | P6-04, P6-10 |
 | Giảng viên duyệt phạm vi | **Chưa có xác nhận** | — |
-| Công nghệ seminar (O-05) | UNKNOWN | — |
+| Công nghệ seminar (O-05) | Đã xác nhận: VNPay Sandbox, Python/FastAPI; credentials NOT VERIFIED | — |
 
 ## 12. Điều kiện bắt đầu triển khai (Phase 06)
 
@@ -334,6 +363,6 @@ Ba sơ đồ **chính thức** dùng để trình bày trước giảng viên:
 
 **PASS ở cấp thiết kế.** Sáu blocker của Architect đã được giải quyết bằng thay đổi có căn cứ và được đồng bộ qua BR, Use Case, ERD, kiến trúc, API, tiêu chí nghiệm thu và sơ đồ; kiểm tra chéo không còn sai lệch; không còn blocker P0. Phạm vi không mở rộng.
 
-Kết luận này **không** có nghĩa là: tích hợp VNPay/Gmail/ngrok đã chạy, DDL đã chạy trên PostgreSQL, hay giảng viên đã duyệt — các mục đó vẫn ở mục 11.2.
+Kết luận ngày 01/12/2026 áp dụng cho cấp thiết kế. Bằng chứng runtime và hạng mục còn mở được cập nhật ở mục 11.2.
 
 **Quyết định của Software Architect (01/12/2026):** PASS — thiết kế đóng băng, gate PASS để bắt đầu **P6-00** (mục 0). Tiến độ triển khai theo dõi ở [`PROGRESS.md`](PROGRESS.md).

@@ -43,11 +43,11 @@
 | `auth_db` | Auth & User | `auth_user` | 6 | `users`, `addresses`, `account_tokens`, `refresh_sessions`, `login_attempts`, `outbox_events` | 2 → 6 bảng |
 | `catalog_db` | Catalog & Inventory | `catalog_user` | 10 | `categories`, `publishers`, `authors`, `books`, `book_authors`, `reviews`, `review_moderations`, `inventory_logs`, `stock_reservations`, `stock_reservation_items` | 4 → 10 bảng |
 | `order_db` | Cart & Order | `order_user` | 10 | `carts`, `cart_items`, `orders`, `order_items`, `order_status_history`, `vouchers`, `voucher_redemptions`, `order_refund_requests`, `idempotency_keys`, `outbox_events` | 5 → 10 bảng |
-| `payment_db` | Payment | `payment_user` | 5 | `payment_attempts`, `cod_records`, `refunds`, `payment_logs`, `outbox_events` | 2 → 5 bảng |
+| `payment_db` | Payment | `payment_user` | 6 | `payment_attempts`, `payment_attempt_requests`, `cod_records`, `refunds`, `payment_logs`, `outbox_events` | 2 → 6 bảng nghiệp vụ + 2 bảng lưu trữ |
 | `shipping_db` | Shipping | `shipping_user` | 2 | `shipments`, `tracking_events` | 2 → 2 bảng |
 | `notification_db` | Notification | `notification_user` | 1 | `notifications` | Mới (database mới) |
 
-**Tổng:** 34 bảng, 27 khóa ngoại vật lý (26 một cột + 1 khóa ngoại kép `fk_refunds_attempt_amount`), 30 cột tham chiếu logic liên database.
+**Tổng:** 35 bảng nghiệp vụ, 28 khóa ngoại vật lý trong các bảng nghiệp vụ (26 một cột và 2 khóa ngoại kép), cùng hai bảng lưu trữ legacy, 30 cột tham chiếu logic liên database.
 
 **Quy ước chung**
 
@@ -85,7 +85,7 @@
 | E-15 | Transactional outbox **cùng cấu trúc** ở auth_db, order_db, payment_db; thứ tự theo **`aggregate_seq`** cấp dưới khóa của đối tượng | BR-OBX-01/02. `BIGINT IDENTITY` cấp giá trị lúc INSERT nên **không** phản ánh thứ tự commit; số thứ tự theo đối tượng (cấp khi giữ khóa dòng đơn/người dùng hoặc `pg_advisory_xact_lock` theo đối tượng) + UNIQUE bảo đảm thứ tự và phát hiện lỗ hổng. Worker nhận việc bằng **lease** (`claim_token`, `locked_until`), không giữ khóa khi gửi HTTP, không bỏ qua sự kiện đầu hàng đợi (BR-OBX-08). Chi tiết: `MICROSERVICES_ARCHITECTURE.md` mục 6.2 | Message broker (ngoài phạm vi, C-03); sắp theo `id`; `FOR UPDATE SKIP LOCKED` giữ khóa suốt lúc gửi |
 | E-16 | **Không** có bảng inbox; bên nhận idempotent bằng **khóa tự nhiên** | Mọi lệnh có khóa tự nhiên: PK phiếu giữ kho, `UNIQUE order_id` của vận đơn/COD, `UNIQUE attempt_id` của hoàn tiền, `UNIQUE event_key` của thư, cập nhật có điều kiện. Bớt một bảng ở 5 service | Bảng `processed_events` ở mỗi service (trùng chức năng) |
 | E-17 | **Dấu đã hủy** (tombstone) cho lệnh hủy đến trước lệnh tạo: `is_tombstone` trên `stock_reservations`, `cod_records`, `shipments`, `notifications` | BR-OBX-04; lệnh tạo đến sau đụng UNIQUE và bị bỏ qua | Xếp hàng chờ lệnh tạo (phức tạp, dễ treo) |
-| E-18 | Bảng **chỉ thêm** có trigger chặn `UPDATE`/`DELETE`: `order_status_history`, `inventory_logs`, `payment_logs`, `tracking_events`, `review_moderations` | INV-H-02…04 "Luôn đúng" cần bảo đảm ở database, không chỉ dựa vào mã | Chỉ quy ước trong mã |
+| E-18 | Bảng **chỉ thêm** có trigger chặn INSERT, UPDATE, DELETE và TRUNCATE: `order_status_history`, `inventory_logs`, `payment_logs`, `tracking_events`, `review_moderations` | INV-H-02…04 "Luôn đúng" cần bảo đảm ở database, không chỉ dựa vào mã | Chỉ quy ước trong mã |
 | E-19 | `notifications.secret_link` tách khỏi `template_data` + `CHECK secret_link IS NULL OR status = 'PENDING'` | BR-NTF-15: liên kết chứa token chỉ tồn tại khi chờ gửi — database bảo đảm | Liên kết nằm trong JSON (không kiểm được) |
 | E-20 | Token và refresh token chỉ lưu **SHA-256**; `UNIQUE (user_id, purpose) WHERE còn hiệu lực`; `refresh_sessions.previous_session_id UNIQUE` | Lộ database không lộ token; chỉ token mới nhất hiệu lực; một phiên chỉ xoay vòng một lần (chặn làm mới song song) | Lưu token gốc; JWT không thu hồi |
 | E-21 | Điểm đánh giá lưu `rating_sum` + `rating_count` (không lưu điểm trung bình) | Dư thừa có chủ đích cho trang danh sách; tổng nguyên không trôi số khi làm tròn; `CHECK` nhất quán | Tính `AVG` mỗi lần hiển thị (chậm ở danh sách); lưu số thực |
@@ -95,7 +95,7 @@
 | E-25 | Admin là `users.role = 'admin'`; không bảng Admin riêng | Cùng cơ chế đăng nhập, JWT (BR-AUTH-11) | Bảng tách (trùng cột) |
 | E-26 | `orders.counted_attempt_id` **UNIQUE** + `counted_attempt_amount` với `CHECK` bằng tổng đơn | Một lần thử không thể được tính cho hai đơn (DB); số tiền được tính phải đúng tổng đơn (DB). Lần thử **thuộc đúng đơn** là ràng buộc xuyên database → TX: Order chỉ chấp nhận sự kiện `PAID` có `order_id` trùng đơn đang khóa | Không có kiểm tra (sai đơn/sai tiền lọt qua) |
 | E-27 | Kết quả kiểm hàng hoàn lưu cả trên `stock_reservation_items` (Catalog) và `order_items` (Order) với `CHECK` nhập lại + hỏng = số lượng | Catalog tự bảo đảm không nhập lại vượt số đã tiêu thụ, không phụ thuộc dữ liệu Order gửi | Chỉ tin số liệu trong lệnh |
-| E-28 | `vnp_transaction_no`: chỉ mục thường, **chưa** UNIQUE | Hợp đồng VNPay về tính duy nhất của mã giao dịch chưa xác minh (O-06). Trùng mã giữa hai lần thử → cờ `CONFLICT` cho Admin. Nâng thành UNIQUE sau khi xác minh | UNIQUE ngay (có thể từ chối IPN hợp lệ nếu giả định sai) |
+| E-28 | UNIQUE số giao dịch đã ghi tiền | IPN, QueryDR và Admin dùng chung khóa và chỉ mục UNIQUE; mâu thuẫn đưa vào đối soát. Phạm vi số của provider chờ V-10 | D-58 |
 | E-29 | Voucher hợp lệ nhưng mức giảm sau làm tròn **= 0** → không áp dụng, **không** tạo lượt dùng | Không tiêu hao lượt của khách cho mức giảm 0 đồng; `CHECK discount_amount > 0` trên lượt dùng | Tạo lượt dùng 0 đồng |
 | E-30 | `order_db.order_refund_requests` (PK `attempt_id`): Order lưu mọi yêu cầu hoàn **do chính nó phát ra**, cùng transaction với lệnh outbox | `payment_status` của đơn (BR-PAY-11) tính được trong order_db, đúng khi có nhiều khoản dư; không có lúc nào Order coi là "đã hoàn hết" khi một yêu cầu còn đang trên đường; không đọc payment_db | Gửi kèm số yêu cầu còn mở trong sự kiện từ Payment (phụ thuộc thứ tự, khó chứng minh đúng) |
 | E-31 | `payment_db.cod_records.user_id` (chép từ lệnh tạo COD) | Payment tự kiểm chủ sở hữu cho `GET /api/v1/payments/orders/{order_id}` trong database của mình (INV-A-01), giống `payment_attempts.user_id` | Hỏi Order mỗi lần xem (thêm phụ thuộc đồng bộ); không kiểm |
@@ -111,7 +111,7 @@ Thư mục [`docs/diagrams/erd/`](diagrams/erd/). Ký pháp **crow's foot** th�
 | File | Nội dung |
 |---|---|
 | `BookStore3P_ERD.drawio` | Nguồn chỉnh sửa, 7 trang |
-| `ERD-00_TongQuan.png` | Tổng quan: 6 vùng sở hữu dữ liệu, 34 bảng, tham chiếu logic liên database (có tên cột) |
+| `ERD-00_TongQuan.png` | Tổng quan: 6 vùng sở hữu dữ liệu, 35 bảng nghiệp vụ, tham chiếu logic liên database (có tên cột) |
 | `ERD-01_auth_db.png` | auth_db: đầy đủ cột, khóa, ràng buộc chính |
 | `ERD-02_catalog_db.png` | catalog_db |
 | `ERD-03_order_db.png` | order_db |
@@ -260,7 +260,7 @@ Transactional outbox (BR-OBX-01): sự kiện/lệnh gửi Notification, ghi cù
 | `event_id` | UUID | không | `gen_random_uuid()` | UQ | Khóa duy nhất của sự kiện; bên nhận idempotent theo khóa này (BR-OBX-03) |
 | `aggregate_type` | VARCHAR(30) | không |  |  | Loại đối tượng (người dùng) |
 | `aggregate_id` | UUID | không |  |  | Mã đối tượng (người dùng hoặc đơn) |
-| `aggregate_seq` | BIGINT | không |  |  | Số thứ tự liên tục trong đối tượng, cấp = MAX + 1 khi đang giữ khóa của đối tượng; quyết định thứ tự gửi (BR-OBX-02) |
+| `aggregate_seq` | BIGINT | không |  |  | Số thứ tự tăng dần trong đối tượng, cấp = MAX + 1 khi đang giữ khóa của đối tượng; quyết định thứ tự gửi (BR-OBX-02). Phía phát không dùng lại số; bên nhận **không** được giả định dãy số liên tục, vì ngoại lệ D-47 có thể làm một đích thấy khoảng trống (D-60) |
 | `event_type` | VARCHAR(60) | không |  |  | Ví dụ `RESERVATION_RELEASE`, `EMAIL_REQUESTED` |
 | `destination` | VARCHAR(20) | không |  |  | Service nhận: Notification |
 | `payload` | JSONB | không |  |  | Nội dung lệnh; liên kết chứa token bị xóa ngay khi gửi xong (BR-OBX-07) |
@@ -829,7 +829,7 @@ Transactional outbox (BR-OBX-01): sự kiện/lệnh gửi Catalog, Payment, Shi
 | `event_id` | UUID | không | `gen_random_uuid()` | UQ | Khóa duy nhất của sự kiện; bên nhận idempotent theo khóa này (BR-OBX-03) |
 | `aggregate_type` | VARCHAR(30) | không |  |  | Loại đối tượng (đơn hàng) |
 | `aggregate_id` | UUID | không |  |  | Mã đối tượng (người dùng hoặc đơn) |
-| `aggregate_seq` | BIGINT | không |  |  | Số thứ tự liên tục trong đối tượng, cấp = MAX + 1 khi đang giữ khóa của đối tượng; quyết định thứ tự gửi (BR-OBX-02) |
+| `aggregate_seq` | BIGINT | không |  |  | Số thứ tự tăng dần trong đối tượng, cấp = MAX + 1 khi đang giữ khóa của đối tượng; quyết định thứ tự gửi (BR-OBX-02). Phía phát không dùng lại số; bên nhận **không** được giả định dãy số liên tục, vì ngoại lệ D-47 có thể làm một đích thấy khoảng trống (D-60) |
 | `event_type` | VARCHAR(60) | không |  |  | Ví dụ `RESERVATION_RELEASE`, `EMAIL_REQUESTED` |
 | `destination` | VARCHAR(20) | không |  |  | Service nhận: Catalog, Payment, Shipping, Notification |
 | `payload` | JSONB | không |  |  | Nội dung lệnh; liên kết chứa token bị xóa ngay khi gửi xong (BR-OBX-07) |
@@ -857,6 +857,8 @@ Ràng buộc và chỉ mục:
 
 ### 5.4. `payment_db` — Payment
 
+> D-54 bổ sung payment_attempt_requests; hai bảng lưu trữ chỉ đọc ở mục 5.4.1 nằm ngoài 35 bảng nghiệp vụ.
+
 #### `payment_db.payment_attempts`
 
 Lần thử thanh toán VNPay (0..N mỗi đơn). **Sửa** (baseline `payments (phần VNPay)`).
@@ -867,17 +869,17 @@ Lần thử thanh toán VNPay (0..N mỗi đơn). **Sửa** (baseline `payments 
 | `order_id` | UUID | không |  | REF → `order_db.orders.id` | Đơn |
 | `order_code` | VARCHAR(32) | không |  |  | Ảnh chụp mã đơn (nội dung thanh toán) |
 | `user_id` | UUID | không |  | REF → `auth_db.users.id` | Chủ đơn (kiểm quyền trang kết quả) |
-| `txn_ref` | VARCHAR(64) | không |  | UQ | `vnp_TxnRef`, duy nhất toàn hệ thống (INV-D-04) |
+| `txn_ref` | VARCHAR(64) | không |  | UQ | `vnp_TxnRef`, duy nhất toàn hệ thống (INV-D-04). Dạng `BS3P` + 32 ký tự hex của `id` (36 ký tự chữ-số), có tiền tố riêng của dự án để không trùng giao dịch của dự án khác dùng chung merchant Sandbox (D-58) |
 | `amount` | BIGINT | không |  |  | Số tiền VND = tổng đơn (gửi VNPay × 100) |
 | `status` | VARCHAR(16) | không | `'PENDING'` |  | `PENDING`, `PAID`, `FAILED`, `EXPIRED`, `UNCERTAIN`, `REFUND_PENDING`, `REFUNDED` |
 | `vnp_create_date` | CHAR(14) | không |  |  | `vnp_CreateDate` đã gửi (yyyyMMddHHmmss, GMT+7); dùng làm `vnp_TransactionDate` khi truy vấn |
 | `expires_at` | TIMESTAMPTZ | không |  |  | min(tạo + 15 phút, T0 + 30) |
 | `payment_url` | TEXT | có |  |  | Liên kết đã ký; trả lại khi lần thử còn `PENDING` (không chứa khóa bí mật) |
-| `vnp_transaction_no` | VARCHAR(20) | có |  |  | Mã giao dịch VNPay |
+| `vnp_transaction_no` | VARCHAR(20) | có |  |  | Mã giao dịch VNPay. Một mã không bao giờ được tự động ghi nhận `PAID` cho hai lần thử: trùng mã → lần thử sau giữ `UNCERTAIN` + cờ `CONFLICT` (kiểm dưới khóa advisory theo mã, D-58, E-28) |
 | `vnp_bank_code` | VARCHAR(20) | có |  |  | Mã ngân hàng |
 | `vnp_response_code` | VARCHAR(4) | có |  |  | `vnp_ResponseCode` cuối |
 | `vnp_transaction_status` | VARCHAR(4) | có |  |  | `vnp_TransactionStatus` cuối |
-| `paid_at` | TIMESTAMPTZ | có |  |  | Thời điểm thanh toán (theo VNPay) |
+| `paid_at` | TIMESTAMPTZ | có |  |  | Thời điểm thanh toán **theo VNPay** (`vnp_PayDate`, GMT+7) hoặc theo bằng chứng Admin nhập khi chốt thủ công. Không dùng thời điểm máy chủ nhận tin (thời điểm đó nằm ở `payment_logs.created_at`). Thiếu/sai `vnp_PayDate` → không đủ bằng chứng `PAID` (D-58) |
 | `review_flag` | VARCHAR(16) | có |  |  | Cần Admin xem: `LATE_SUCCESS`, `CONFLICT`, `CUSTOMER_CARE` (mã 04) |
 | `review_resolved_at` | TIMESTAMPTZ | có |  |  | Admin đã xem xét |
 | `review_resolved_by` | UUID | có |  | REF → `auth_db.users.id` | Admin xem xét |
@@ -901,7 +903,8 @@ Ràng buộc và chỉ mục:
 - **INDEX** `ix_attempts_pending_due` (expires_at) WHERE status = 'PENDING' — Truy vấn lần thử quá hạn (REC-07)
 - **INDEX** `ix_attempts_uncertain_due` (next_query_at) WHERE status = 'UNCERTAIN' — Đối soát định kỳ (REC-08)
 - **INDEX** `ix_attempts_review` (created_at) WHERE review_flag IS NOT NULL AND review_resolved_at IS NULL — Hàng đợi Admin (UC24)
-- **INDEX** `ix_attempts_vnp_txn` (vnp_transaction_no) WHERE vnp_transaction_no IS NOT NULL — Tra theo mã giao dịch VNPay; trùng mã giữa hai lần thử → cờ `CONFLICT`. Nâng thành UNIQUE sau khi xác minh hợp đồng VNPay (O-06)
+- **UNIQUE INDEX** `uq_attempts_vnp_txn` (vnp_transaction_no) WHERE vnp_transaction_no IS NOT NULL — Chặn ghi nhận cùng số giao dịch trên hai lần thử, kể cả khi IPN, QueryDR và Admin chạy đồng thời.
+- **UNIQUE** `uq_attempts_order_id_id` (order_id, id) — Đích của FK kép từ bảng khóa yêu cầu.
 
 #### `payment_db.cod_records`
 
@@ -1010,7 +1013,7 @@ Transactional outbox (BR-OBX-01): sự kiện/lệnh gửi Order, ghi cùng tran
 | `event_id` | UUID | không | `gen_random_uuid()` | UQ | Khóa duy nhất của sự kiện; bên nhận idempotent theo khóa này (BR-OBX-03) |
 | `aggregate_type` | VARCHAR(30) | không |  |  | Loại đối tượng (đơn hàng) |
 | `aggregate_id` | UUID | không |  |  | Mã đối tượng (người dùng hoặc đơn) |
-| `aggregate_seq` | BIGINT | không |  |  | Số thứ tự liên tục trong đối tượng, cấp = MAX + 1 khi đang giữ khóa của đối tượng; quyết định thứ tự gửi (BR-OBX-02) |
+| `aggregate_seq` | BIGINT | không |  |  | Số thứ tự tăng dần trong đối tượng, cấp = MAX + 1 khi đang giữ khóa của đối tượng; quyết định thứ tự gửi (BR-OBX-02). Phía phát không dùng lại số; bên nhận **không** được giả định dãy số liên tục, vì ngoại lệ D-47 có thể làm một đích thấy khoảng trống (D-60) |
 | `event_type` | VARCHAR(60) | không |  |  | Ví dụ `RESERVATION_RELEASE`, `EMAIL_REQUESTED` |
 | `destination` | VARCHAR(20) | không |  |  | Service nhận: Order |
 | `payload` | JSONB | không |  |  | Nội dung lệnh; liên kết chứa token bị xóa ngay khi gửi xong (BR-OBX-07) |
@@ -1035,6 +1038,29 @@ Ràng buộc và chỉ mục:
 - **CHECK** `ck_outbox_seq`: `aggregate_seq >= 1`
 - **INDEX** `ix_outbox_pending_aggregate` (aggregate_type, aggregate_id, aggregate_seq) WHERE status = 'PENDING' — Lấy sự kiện có số thứ tự nhỏ nhất chưa gửi của từng đối tượng (FIFO)
 - **INDEX** `ix_outbox_pending_due` (next_attempt_at) WHERE status = 'PENDING' — Bộ chuyển phát quét sự kiện đến hạn
+
+#### 5.4.1. Lưu trữ legacy chỉ đọc (D-52, APPROVED WITH CONDITIONS, P6-05)
+
+Revision `0003_contract` của `payment_db` **đổi tên** hai bảng baseline thay vì biến đổi hay xóa: `payments` → `legacy_payments`, `payment_logs` → `legacy_payment_logs`. Hai bảng này giữ nguyên cột, kiểu, dữ liệu và UUID của baseline, có trigger `reject_modification` chặn `UPDATE`/`DELETE` và COMMENT ghi "lưu trữ legacy, không dùng trong mã". Chúng **không** thuộc 35 bảng nghiệp vụ mục tiêu.
+
+- Dòng `payment_attempts`/`cod_records` được backfill từ `legacy_payments` dùng **cùng UUID** với dòng gốc, nên nối được với lưu trữ mà không cần cột mới.
+- `payment_logs` mục tiêu được tạo mới với khóa `BIGINT IDENTITY` và bộ `event_type` mục tiêu. Migration **không** chép hay ánh xạ lại nhật ký cũ: `SIGNATURE_INVALID` không cho biết là Return hay IPN, `CANCEL` của VNPay không có mã đích tương ứng.
+- Kiểm trước/sau trên cùng một transaction: số dòng và hash (UUID, số tiền, trạng thái, `txn_ref`) của `legacy_payments`, `legacy_payment_logs` phải trùng với `payments`, `payment_logs` trước khi đổi tên.
+- **Downgrade:** so sánh đầy đủ từng dòng backfill với bản chiếu xác định từ archive. Yêu cầu không có nhật ký, hoàn tiền, outbox hoặc ánh xạ trong bảng đích. Nếu không chứng minh được an toàn, từ chối và dùng quy trình backup/restore đã duyệt.
+
+#### 5.4.2. `payment_db.payment_attempt_requests` — **APPROVED** (D-54)
+
+Ánh xạ bền vững khóa yêu cầu tạo lần thử (S4) tới lần thử đã trả về. Mục đích: gửi lại **cùng** khóa luôn nhận **cùng** lần thử, kể cả khi lần thử đã `FAILED`/`EXPIRED`/`PAID`, và một lần thử `PENDING` có thể được trả cho nhiều khóa khác nhau. `payment_db` có 6 bảng và tổng số bảng nghiệp vụ là 35.
+
+| Cột | Kiểu | NULL | Mặc định | Khóa | Mô tả |
+|---|---|---|---|---|---|
+| `order_id` | UUID | không |  | PK (1), REF → `order_db.orders.id` | Phạm vi khóa: theo đơn |
+| `request_key` | VARCHAR(160) | không |  | PK (2) | Khóa do Order gửi: `<Idempotency-Key>:first` (lần thử đầu của checkout) hoặc `pay:<Idempotency-Key>` (khách bấm "Thanh toán") |
+| `request_hash` | CHAR(64) | không |  |  | SHA-256 của nội dung chuẩn hóa `{order_id, order_code, user_id, amount, order_deadline_at}`. Không gồm `client_ip` |
+| `attempt_id` | UUID | không |  | FK kép với order_id | Lần thử đã trả về cho khóa này |
+| `created_at` | TIMESTAMPTZ | không | `now()` |  | Thời điểm ghi |
+
+Ràng buộc và chỉ mục: **PK** `pk_payment_attempt_requests` (order_id, request_key); **FK** `fk_par_order_attempt` (order_id, attempt_id) → `payment_attempts(order_id, id) ON DELETE RESTRICT; **CHECK** `ck_par_key_len`: `length(request_key) BETWEEN 8 AND 160`; **INDEX** `ix_par_attempt` (attempt_id). Dòng ghi **cùng transaction** với việc tạo hoặc trả lại lần thử, dưới khóa advisory theo đơn. Yêu cầu bị từ chối (`409`/`422`) không được ghi. Dòng không bị xóa trong phạm vi dự án. Phân tích phương án: `P6_05_PRE_IMPLEMENTATION_REVIEW.md` mục 6.2.
 
 ### 5.5. `shipping_db` — Shipping
 
@@ -1224,7 +1250,7 @@ Không có FK xuyên database. Mỗi tham chiếu logic dưới đây có cơ ch
 | I-23 | Hoàn tiền `COMPLETED` không sửa được | Trigger chặn cập nhật khi `OLD.status = 'COMPLETED'` | DB-TRG | `trg_refund_completed_immutable` |
 | I-24 | Số lượng trả kho, nhập lại, ghi hỏng không vượt số đã giữ/tiêu thụ | Trả kho: số lượng lấy từ `stock_reservation_items` (bên gọi không gửi số lượng, BR-INV-08). Hàng hoàn: `CHECK` nhập lại + hỏng = số lượng dòng (cả Catalog và Order); biến động ghi cùng transaction từ chính dòng đó; mỗi (đơn, sách, loại) một lần | DB + TX | `ck_resv_items_return`, `ck_order_items_return`, `uq_inv_once_per_order_line` |
 | I-25 | Nhật ký hành trình đúng dữ liệu | Trạng thái thuộc danh sách; lần giao bắt buộc và chỉ có ở bước đi giao/giao thất bại; lý do bắt buộc và chỉ có khi giao thất bại; Admin phải có mã người thao tác | DB | `ck_tracking_status`, `ck_tracking_attempt`, `ck_tracking_failed`, `ck_tracking_actor`, `uq_tracking_once` |
-| I-26 | Mã giao dịch VNPay không bị ghi nhận cho hai lần thử | Chưa xác minh hợp đồng → phát hiện (chỉ mục + cờ `CONFLICT`), chưa chặn | APP (tạm) → DB sau O-06 | `ix_attempts_vnp_txn` |
+| I-26 | Mã giao dịch VNPay không bị ghi nhận cho hai lần thử | Ràng buộc UNIQUE và khóa theo mã trước khi ghi; phát hiện mâu thuẫn vào hàng đợi đối soát | DB + APP | `uq_attempts_vnp_txn` |
 | I-27 | Voucher mức giảm 0 không tiêu hao lượt | Không tạo lượt dùng khi mức giảm sau làm tròn = 0; lượt dùng luôn > 0 | DB + APP | `ck_redemptions_amount` |
 | I-28 | Worker outbox chết không làm kẹt sự kiện; kết quả cũ không ghi đè | Lease có hạn; ghi kết quả `WHERE claim_token = :mã`; lease chỉ tồn tại khi `PENDING` (BR-OBX-08) | DB + TX | `ck_outbox_lease`, `ck_outbox_completed`, `ix_outbox_pending_aggregate` |
 | I-29 | Mỗi service kiểm chủ sở hữu trong database của mình | Cột `user_id` trên mọi bảng có API khách hàng: `carts`, `orders`, `reviews`, `payment_attempts`, `cod_records`, `shipments`; tài nguyên của người khác → `404` (INV-A-01) | APP + DB | `ck_cod_amount` (bản ghi thật phải có `user_id`), cột `user_id NOT NULL` |
@@ -1307,7 +1333,7 @@ Tên ràng buộc theo mục 5 (UQ cột đơn đặt tên `uq_<bảng>_<cột>`
 | UC10, UC11, UC27 | BR-VOU-01…10 | vouchers, voucher_redemptions | `ck_vouchers_value`, `ck_vouchers_min_amount`, `ck_vouchers_fixed_min`, `ck_vouchers_redeemed`, `ck_redemptions_amount`, `uq_voucher_redemptions_order_id`, `ix_redemptions_user` | AC-VOU-01, AC-VOU-04, AC-VOU-06, AC-VOU-08 |
 | UC14, UC21, UC23, UC30 | BR-VOU-11/12 | voucher_redemptions, vouchers | `ck_redemptions_times`, `ck_vouchers_redeemed` | AC-VOU-02/03/05/07 |
 | UC12 | BR-PAY-01/02/03, BR-RCN-05 | payment_attempts | `uq_payment_attempts_txn_ref`, `uq_attempts_one_open`, `ck_attempts_amount`, `ck_attempts_expiry` | AC-PAY-09, AC-CHK-04 |
-| UC12, UC24 | BR-PAY-06…09/12/13 | payment_attempts, payment_logs, orders | `uq_orders_counted_attempt_id`, `ck_orders_counted`, `ck_attempts_paid`, `ck_attempts_flag`, `ix_attempts_vnp_txn`, `trg_reject_modification` | AC-PAY-01…08, AC-PAY-10 |
+| UC12, UC24 | BR-PAY-06…09/12/13 | payment_attempts, payment_logs, orders | `uq_orders_counted_attempt_id`, `ck_orders_counted`, `ck_attempts_paid`, `ck_attempts_flag`, `uq_attempts_vnp_txn`, `trg_reject_modification` | AC-PAY-01…08, AC-PAY-10 |
 | UC24, UC30, UC31 | BR-RCN-01…08 | payment_attempts, payment_logs | `ix_attempts_pending_due`, `ix_attempts_uncertain_due`, `ix_attempts_review`, `ck_paylogs_manual` | AC-RCN-01…05 |
 | UC14, UC23, UC26, UC30 | BR-REF-01…07, BR-PAY-11/13/15 | refunds, payment_attempts, order_refund_requests | `uq_refunds_attempt_id`, `fk_refunds_attempt_amount`, `uq_attempts_id_amount`, `ck_refunds_completed`, `trg_refund_completed_immutable`, `ck_orr_status`, `ix_orr_open` | AC-REF-01/02, AC-PAY-05, AC-PAY-10, AC-PAY-11 |
 | UC13, UC22, UC25 | BR-COD-01…06, INV-A-01 | cod_records | `uq_cod_records_order_id`, `ck_cod_amount`, `ck_cod_collected`, `ck_cod_settled`, `ck_cod_tombstone` | AC-COD-01/02, AC-PAY-12 |
@@ -1348,8 +1374,8 @@ Tên ràng buộc theo mục 5 (UQ cột đơn đặt tên `uq_<bảng>_<cột>`
 | `order_db` | order_items | order_items | Đổi tên cột ảnh chụp; thêm `authors_snapshot`, kết quả hàng hoàn; `CHECK` thành tiền |
 | `order_db` | idempotency_keys | idempotency_keys | Thêm `updated_at`; FK `order_id` |
 | `order_db` | — | order_status_history, vouchers, voucher_redemptions, outbox_events | Mới |
-| `payment_db` | payments | payment_attempts + cod_records | Tách theo `method`; trạng thái theo mục 10.4 |
-| `payment_db` | payment_logs | payment_logs | `payment_id` → `attempt_id`/`cod_record_id`; thêm `refund_id`, `response_code`, `actor_id`, `note` |
+| `payment_db` | payments | payment_attempts + cod_records | Tách theo `method`, giữ UUID; trạng thái theo mục 10.4. Bảng gốc đổi tên thành `legacy_payments` chỉ đọc (5.4.1) |
+| `payment_db` | payment_logs | payment_logs (mới) + `legacy_payment_logs` | Bảng gốc đổi tên thành `legacy_payment_logs` chỉ đọc, không ánh xạ lại `event_type` cũ; `payment_logs` mục tiêu tạo mới với `attempt_id`/`cod_record_id`/`refund_id`, `response_code`, `actor_id`, `note` (5.4.1, D-52). Bước mở rộng `0002_expand` đã thêm các cột này vào bảng gốc; chúng ở lại trong lưu trữ |
 | `payment_db` | — | refunds, outbox_events | Mới; hoàn tiền cho đơn đã hủy có tiền (`REPRO-06/07`) |
 | `shipping_db` | shipments | shipments | Thêm `DELIVERY_FAILED`, `RETURNING`, số lần giao, lý do, mốc thời gian, `is_tombstone`; tiền `BIGINT` |
 | `shipping_db` | tracking_events | tracking_events | `description` → `public_description`; `created_by` → `actor_*`; `delivery_attempt_no`; UNIQUE mỗi bước |
@@ -1391,13 +1417,14 @@ Riêng sách **chưa có biến động nào** từ trước (tồn mẫu nạp 
 | Đơn VNPay `PENDING_PAYMENT` chưa có hạn | Giữ; `payment_deadline_at = created_at + 30 phút` (D-48) | Đối soát lần thử chưa rõ kết quả trước khi kích hoạt job UC30. Hạn đã có được giữ nguyên. |
 | Đơn `CONFIRMED`…`DELIVERED` | Giữ; `delivered_at` từ vận đơn | — |
 | Đơn `CANCELLED` | `cancel_reason_code = 'LEGACY_UNKNOWN'` khi không biết tác nhân; `cancel_note` = lý do cũ | Không gán `ADMIN_REQUEST`/`CUSTOMER_REQUEST` khi không có bằng chứng |
-| VNPay `PAID` có `vnp_transaction_no` **và** nhật ký IPN chữ ký hợp lệ | `PAID` | Đủ bằng chứng |
+| VNPay `PAID` có `vnp_transaction_no` **và** nhật ký IPN chữ ký hợp lệ | `PAID` **chỉ khi** chứng minh được chữ ký được tạo bằng secret Sandbox của merchant; không chứng minh được → `UNCERTAIN` + danh sách đối soát (D-57) | Chữ ký tạo bằng secret test/giả lập không phải bằng chứng có giao dịch tiền thật |
 | VNPay `PAID` thiếu bằng chứng trên | `UNCERTAIN` → đối soát `querydr` (UC31); không có kết quả → Admin chốt thủ công (BR-RCN-07) | Không suy diễn đã thu |
-| VNPay `PENDING`/`FAILED`/`CANCELLED` | `UNCERTAIN` nếu chưa có kết quả xác định từ VNPay; `FAILED` chỉ khi nhật ký IPN/truy vấn ghi thất bại hợp lệ | Lần thử cũ chưa chốt đi qua đối soát như mọi lần thử |
+| VNPay `PENDING`/`FAILED`/`CANCELLED` | `UNCERTAIN` nếu chưa có kết quả xác định từ VNPay; `FAILED` chỉ khi nhật ký IPN/truy vấn ghi thất bại hợp lệ **và** chữ ký thỏa điều kiện secret như dòng `PAID` (D-57) | Lần thử cũ chưa chốt đi qua đối soát như mọi lần thử |
+| VNPay thiếu `payment_url` hoặc không đọc được `vnp_CreateDate`/`vnp_ExpireDate` đã ký; số tiền < 5.000; `vnp_transaction_no` > 20 ký tự; sau ánh xạ có > 1 lần thử mở mỗi đơn; COD thiếu chủ đơn hoặc trùng đơn; COD `PAID` thiếu bản xuất Shipping | **Dừng migration có kiểm soát**, không đổi dữ liệu, báo số lượng từng loại (D-57) | `vnp_create_date`, `expires_at` phải là giá trị đã gửi VNPay; không tự tính lại, không tạo lịch sử giả |
 | Đơn `PAID` có đúng một lần thử `PAID` (đủ bằng chứng) | `counted_attempt_id`, `counted_attempt_amount` | Số tiền khác tổng đơn → danh sách thủ công |
 | Đơn có nhiều lần `PAID` đủ bằng chứng | Lần sớm nhất là lần được tính; lần khác `refunds` `REQUESTED` (`DUPLICATE_PAYMENT`) | Admin duyệt danh sách trước khi tạo hoàn tiền |
 | Đơn `CANCELLED` có lần `PAID` đủ bằng chứng (`REPRO-06/07`) | `refunds` `REQUESTED` (`ORDER_CANCELLED`) | Như trên |
-| COD `COD_PENDING` / `CANCELLED` | Giữ | — |
+| COD `COD_PENDING` / `CANCELLED` | Giữ. `COD_PENDING` giữ, `cancelled_at` rỗng. `CANCELLED`: `cancelled_at` = `created_at` của **đúng một** log legacy `CANCEL` cùng `payment_id`, `raw_payload.reason = order_cancelled`, không mang cột của bộ ghi mới; log này là sự kiện cuối, không có `COD_CONFIRM`, không sớm hơn `created_at` của thanh toán và cách `updated_at` (≤) tối đa 5 giây (cùng commit legacy). Thiếu log → dừng "COD CANCELLED without legacy CANCEL evidence"; vi phạm điều kiện → dừng "COD CANCELLED with conflicting CANCEL evidence". Không dùng `updated_at` làm thời điểm hủy. Downgrade dựng lại giá trị từ `legacy_payment_logs` và từ chối nếu lệch (Architect, 02/12/2026) | — |
 | COD `PAID` (xác nhận trước giao, `REPRO-05`) | Vận đơn `DELIVERED` → `COLLECTED` (giao thành công là bằng chứng thu theo BR-COD-02); chưa giao → `COD_PENDING`; không rõ trạng thái giao → danh sách thủ công | Không kết luận đã thu khi chưa giao |
 | `orders.payment_status` cũ | Tính lại từ dữ liệu đã chuyển theo BR-PAY-11 | Không chép mù |
 | Khách cũ chưa xác minh email | `email_verified_at = NULL` → phải xác minh trước checkout (D-03); tài khoản demo do seed tạo được đánh dấu đã xác minh, ghi rõ trong README | — |
@@ -1457,10 +1484,13 @@ Riêng sách **chưa có biến động nào** từ trước (tồn mẫu nạp 
 | D-03 | Khách cũ chưa xác minh email | **Phải xác minh trước checkout**; tài khoản seed demo có thể đánh dấu đã xác minh và ghi rõ |
 | D-04 | Lượt voucher mỗi khách | **Duyệt** cơ chế transaction (khóa dòng voucher bằng cập nhật có điều kiện rồi đếm) |
 | D-05 | `pg_trgm` | **Không triển khai** trong phạm vi hiện tại |
-| E-28 | Tính duy nhất của `vnp_transaction_no` | Chờ xác minh hợp đồng VNPay (gắn với O-06) |
+| E-28 | Tính duy nhất của `vnp_transaction_no` | Chặn ghi trùng trong BookStore3P theo D-58. Phạm vi duy nhất phía VNPay chờ V-10 |
+| D-52 | Lưu trữ legacy `payment_db` | **APPROVED WITH CONDITIONS** (01/12/2026): 5.4.1 |
+| D-54 | Ánh xạ `request_key` của S4 | **APPROVED**: 5.4.2 |
+| D-57 | Bằng chứng thanh toán legacy | **APPROVED WITH CONDITIONS** (01/12/2026): 10.4 |
 | O-06 | Chữ ký `querydr` | **NOT VERIFIED** nếu chưa gọi được VNPay Sandbox thật |
 | O-04 | Tài khoản Gmail | Chuẩn bị ở giai đoạn tích hợp |
-| O-05 | Công nghệ seminar | **UNKNOWN** |
+| O-05 | Công nghệ seminar | **Đã xác nhận:** VNPay Sandbox với Python/FastAPI (human operator xác nhận; tham khảo `FogzxJE/vnpay-sandbox-python`); hiệu lực credentials và cấu hình provider **NOT VERIFIED** |
 
 ---
 

@@ -33,7 +33,7 @@ def _ok(httpx, url):
 
 def test_notification_down_then_recovers(gw, register, auth_db, mailpit):
     wait_outbox_idle(auth_db)
-    docker("stop", "bookstore-notification-service")
+    docker("stop", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-notification-service")
     try:
         acc = register("ntfdown")                                              # business succeeds while Notification is down
         ev = wait_until(lambda: auth_db.one("""SELECT attempts, last_error FROM outbox_events WHERE aggregate_id = %(u)s
@@ -42,7 +42,7 @@ def test_notification_down_then_recovers(gw, register, auth_db, mailpit):
         assert ev[1].startswith("UPSTREAM")
         assert gw.post("/api/v1/auth/login", json={"email": acc.email, "password": acc.password}).status_code == 200
     finally:
-        _restart_and_wait("bookstore-notification-service", cfg("NOTIFICATION_URL"))
+        _restart_and_wait(f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-notification-service", cfg("NOTIFICATION_URL"))
     mailpit.wait(acc.email, 1, 150)                                            # backoff 2, 10, 60 s ... then delivered
     wait_outbox_idle(auth_db, acc.user_id, 60)
     assert auth_db.one("SELECT status FROM outbox_events WHERE aggregate_id = %(u)s", {"u": acc.user_id})[0] == "DISPATCHED"
@@ -53,7 +53,7 @@ def test_auth_worker_dies_after_http_before_record(gw, register, auth_db, ntf_db
     mailpit.wait(acc.email)
     wait_outbox_idle(auth_db)
     key = f"PASSWORD_RESET:{uuid.uuid4()}"
-    docker("stop", "bookstore-auth-service")
+    docker("stop", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-auth-service")
     try:
         payload = {"event_key": key, "type": "PASSWORD_RESET", "recipient_email": acc.email, "recipient_name": "Khách",
                    "template_data": {"expires_in_minutes": 30}, "secret_link": "http://localhost:8080/reset-password.html#token=" + "C" * 43,
@@ -70,7 +70,7 @@ def test_auth_worker_dies_after_http_before_record(gw, register, auth_db, ntf_db
         ev = auth_db.one("SELECT status, attempts, claim_token IS NOT NULL FROM outbox_events WHERE payload->>'event_key' = %(k)s", {"k": key})
         assert ev == ("PENDING", 1, True)                                                                       # not recorded
     finally:
-        _restart_and_wait("bookstore-auth-service", cfg("AUTH_INTERNAL_URL"))
+        _restart_and_wait(f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-auth-service", cfg("AUTH_INTERNAL_URL"))
     wait_until(lambda: auth_db.one("SELECT status FROM outbox_events WHERE payload->>'event_key' = %(k)s", {"k": key})[0] == "DISPATCHED",
                90, 1, "re-delivery recorded")
     ev = auth_db.one("SELECT attempts, payload ? 'secret_link' FROM outbox_events WHERE payload->>'event_key' = %(k)s", {"k": key})
@@ -83,7 +83,7 @@ def test_auth_worker_dies_after_http_before_record(gw, register, auth_db, ntf_db
 
 def test_expired_token_event_is_skipped_and_does_not_block(gw, register, auth_db, ntf_db, mailpit):
     wait_outbox_idle(auth_db)
-    docker("stop", "bookstore-notification-service")
+    docker("stop", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-notification-service")
     try:
         acc = register("skip")
         auth_db.run("""UPDATE outbox_events SET payload = jsonb_set(payload, '{token_expires_at}', to_jsonb((now() - interval '1 minute')::text))
@@ -92,7 +92,7 @@ def test_expired_token_event_is_skipped_and_does_not_block(gw, register, auth_db
                     {"u": acc.user_id})
         assert gw.post("/api/v1/auth/password/forgot", json={"email": acc.email}).status_code == 202   # next event, same user
     finally:
-        _restart_and_wait("bookstore-notification-service", cfg("NOTIFICATION_URL"))
+        _restart_and_wait(f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-notification-service", cfg("NOTIFICATION_URL"))
     wait_outbox_idle(auth_db, acc.user_id, 150)
     rows = auth_db.all("SELECT aggregate_seq, status, payload ? 'secret_link' FROM outbox_events WHERE aggregate_id = %(u)s ORDER BY aggregate_seq",
                        {"u": acc.user_id})

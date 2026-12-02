@@ -405,11 +405,7 @@ async def _tx_success(db_factory, order_id, user_id, method, lines, books, price
             if method == "COD":                         # sequence of BR-OBX table: COD -> shipment -> ORDER_PLACED
                 await events.emit(db, order_id, "CREATE_COD", "payment", {"order_id": str(order_id), "order_code": order["order_code"],
                                                                            "user_id": str(user_id), "amount": total})
-                await events.emit(db, order_id, "CREATE_SHIPMENT", "shipping", {
-                    "order_id": str(order_id), "order_code": order["order_code"], "user_id": str(user_id),
-                    "recipient": {"name": order["recipient_name"], "phone": order["recipient_phone"]},
-                    "address": {"province": order["province"], "ward": order["ward"], "street_address": order["street_address"]},
-                    "fee": fee, "items_count": sum(l["quantity"] for l in lines)})
+                await events.create_shipment(db, order, sum(l["quantity"] for l in lines))
             await events.emit(db, order_id, "ORDER_PLACED", "notification", events.mail(order, "ORDER_PLACED"))
     return 201, response
 
@@ -427,8 +423,10 @@ async def _first_attempt(db_factory, order: dict, client_ip: str, idem_key: str)
         return None
     async with db_factory() as db:
         async with db.begin():
-            st = (await db.execute(text("SELECT status FROM orders WHERE id = :o"), {"o": order["order_id"]})).scalar_one()
-    return ans.body.get("payment_url") if st == "PENDING_PAYMENT" else None
+            payable = (await db.execute(text("""
+                SELECT status='PENDING_PAYMENT' AND payment_deadline_at > clock_timestamp() FROM orders WHERE id=:o
+            """), {"o": order["order_id"]})).scalar_one()
+    return ans.body.get("payment_url") if payable else None
 
 
 # ------------------------------------------------------------------ REC-01

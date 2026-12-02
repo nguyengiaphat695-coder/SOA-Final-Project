@@ -1,0 +1,52 @@
+# Use after docker-compose.yml and compose.p605-local.yml with --profile test.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${P605_POSTGRES_PORT:-55446}:5432"
+  auth-service:
+    ports:
+      - "127.0.0.1:${P605_AUTH_PORT:-18081}:8001"
+  catalog-service:
+    ports:
+      - "127.0.0.1:${P605_CATALOG_PORT:-18082}:8002"
+  order-service:
+    ports:
+      - "127.0.0.1:${P605_ORDER_PORT:-18083}:8003"
+  payment-service:
+    ports:
+      - "127.0.0.1:${P605_PAYMENT_PORT:-18085}:8005"
+    environment:
+      PAYMENT_TEST_PROFILE: "true"
+      VNPAY_QUERY_URL: http://vnpay-query-mock:8010/querydr
+  notification-service:
+    ports:
+      - "127.0.0.1:${P605_NOTIFICATION_PORT:-18086}:8006"
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: test@bookstore3p.test
+      SMTP_ALLOWED_RECIPIENTS: ""
+  vnpay-query-mock:
+    image: ${COMPOSE_PROJECT_NAME}-payment-service
+    pull_policy: never
+    profiles: ["test"]
+    depends_on:
+      payment-service:
+        condition: service_started
+    environment:
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:?Use a TESTONLY secret for the mock}
+    volumes:
+      - ./tests/p605/query_mock.py:/app/query_mock.py:ro
+    command: ["uvicorn", "query_mock:app", "--host", "0.0.0.0", "--port", "8010", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "127.0.0.1:${P605_QUERY_MOCK_PORT:-18110}:8010"
+    networks:
+      - bookstore_net

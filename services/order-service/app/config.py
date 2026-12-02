@@ -23,8 +23,7 @@ class Settings(BaseSettings):
     notification_service_url: str = "http://notification-service:8006"
     public_base_url: str = "http://localhost:8080"
 
-    # VNPay checkout opens with P6-05 (Payment S4/S5 + payment deadline worker). Until then only COD is offered
-    # (BR-CHK-09: VNPay not available -> COD only, with the reason).
+    # Enable VNPay checkout on stacks that have configured Payment.
     vnpay_checkout_enabled: bool = False
     vnpay_min_total: int = 5000                       # BR-CHK-09, INV-M-07
     payment_window_minutes: int = 30                  # BR-PAY-03
@@ -43,6 +42,7 @@ class Settings(BaseSettings):
 
     # Fault injection for the TEST stack only (header X-Test-Fault). Never enabled in development/demo/production.
     test_faults_enabled: bool = False
+    payment_expiry_enabled: bool = False
 
     @property
     def enabled_destinations(self) -> list[str]:

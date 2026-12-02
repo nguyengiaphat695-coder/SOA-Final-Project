@@ -162,15 +162,17 @@ Gỡ `XFAIL` khi nghiệp vụ và bằng chứng tương ứng hoàn tất. Tro
 
 ### P6-05. Payment và VNPay
 
+Bằng chứng ngày 02/12/2026 và các điều kiện bàn giao thuộc [báo cáo nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md). P6-06 chờ quyết định của Architect. P6-10 kiểm tiếp QueryDR với VNPay, phạm vi E-28, các ca Sandbox còn mở và AC-MIG-01.
+
 | Mục | Nội dung |
 |---|---|
 | Mục tiêu | Thanh toán VNPay chỉ ghi nhận bằng bằng chứng đã xác minh; không bao giờ vừa hủy vừa xác nhận; không thu trùng |
 | Phụ thuộc | P6-04 |
-| Việc làm (MUST) | 1. Lần thử: một lần thử mở mỗi đơn, `txn_ref` mới, hạn = min(+15 phút, T0+30), ký URL PAY (HMAC-SHA512), domain `sandbox.vnpayment.vn` (S4, X1). 2. IPN: `97/01/04/02/00/99`, ánh xạ BR-PAY-07 (mã `07` → `UNCERTAIN`), ghi lần thử + outbox trong một transaction (X2). 3. Return URL chỉ kiểm chữ ký và đọc. 4. QueryDR + worker đối soát (REC-07/08) — chữ ký phản hồi chỉ dùng khi kiểm được (O-06). 5. Sự kiện `payment-events` → Order: lần được tính / khoản dư / `order_refund_requests`, khóa dòng đơn, các tình huống P1 … P9 (ARCH §6.5). 6. Worker hết hạn T0+30/T0+35 + S5 (UC30, UC31). 7. Admin đối soát, chốt thủ công kèm bằng chứng, xác nhận cờ (UC24). 8. `POST /internal/refunds` (UNIQUE `attempt_id`) |
-| AC | AC-PAY-01 … 04, AC-PAY-06 … 09, AC-PAY-11, AC-PAY-12 (phía Payment), AC-RCN-01 … 05 (AC-RCN-05 cần sandbox thật), AC-CHK-04 |
-| Test hồi quy | REPRO-06 (hủy rồi IPN thành công → khoản dư, hoàn đúng một lần), REPRO-12 (nút "Thanh toán", domain đúng, đơn hết hạn trả kho); P1 … P9 bằng IPN giả lập ký bằng secret **test**; gửi IPN lặp 10 lần → một tác động; dừng Order khi IPN → IPN vẫn `00`, đơn cập nhật sau khi Order chạy lại |
-| Điểm phải kiểm thêm (Architect, 01/12/2026) | Đồng bộ hợp đồng S5 — hiện `API_SPECIFICATION.md` ghi phản hồi `{attempts[{id, status}], has_paid, open_count}` còn SEQ-04 ghi `{has_paid, paid_attempt_id, open_count}`; thống nhất **trước khi viết mã** (sửa thiết kế trước, N-04). Kết quả đối soát phải đủ `attempt_id`, trạng thái, số tiền và căn cứ xác minh để Order ghi nhận an toàn. QueryDR Sandbox phải kiểm chứng thật trước khi đánh dấu VERIFIED |
-| Tiêu chí thoát | Luồng VNPay chạy với bộ ký giả lập; V-01 … V-10 chạy nếu đã có credentials sandbox, nếu chưa ghi **NOT VERIFIED** |
+| Việc làm (MUST) | 1. Lần thử: một lần thử mở mỗi đơn, `txn_ref` mới, hạn = min(+15 phút, T0+30), ký URL PAY (HMAC-SHA512), allowlist URL PAY chính xác theo BR-PAY-04 (S4, X1). 2. IPN: `97/01/04/02/00/99`, ánh xạ BR-PAY-07 (mã `07` → `UNCERTAIN`), ghi lần thử + outbox trong một transaction (X2). 3. Return URL chỉ kiểm chữ ký và đọc. 4. QueryDR + worker đối soát (REC-07/08) — chữ ký phản hồi chỉ dùng khi kiểm được (O-06). 5. Sự kiện `payment-events` → Order: lần được tính / khoản dư / `order_refund_requests`, khóa dòng đơn, các tình huống P1 … P9 (ARCH §6.5). 6. Worker hết hạn T0+30/T0+35 + S5 (UC30, UC31). 7. Admin đối soát, chốt thủ công kèm bằng chứng, xác nhận cờ (UC24). 8. `POST /internal/refunds` (UNIQUE `attempt_id`). **Bổ sung theo Design Review Gate §0.2:** 9. `payment_db` `0003_contract`: lưu trữ legacy chỉ đọc, downgrade an toàn, migration guard, bỏ `create_all` (D-52, D-53, D-57). 10. Consumer `CREATE_COD`/`CANCEL_COD` idempotent, dấu đã hủy (D-50; chuyển từ P6-06). 11. Thư `PAYMENT_CONFIRMED`, `REFUND_REQUESTED` ở Notification (D-51). 12. Quy tắc bằng chứng thanh toán D-58 và QueryDR D-55 (cờ `VNPAY_QUERYDR_TRUSTED`). 13. Idempotency S4 theo D-54 (**APPROVED**). 14. Sửa tối thiểu frontend bị ảnh hưởng: nút "Thanh toán", trang kết quả chỉ đọc, tab Admin không gọi API đã xóa (D-60) |
+| AC | AC-PAY-01 … 04, AC-PAY-06 … 09, AC-PAY-11, AC-PAY-12 (phía Payment), AC-PAY-13, AC-PAY-14, AC-PAY-15 (theo D-54), AC-RCN-01 … 07 (AC-RCN-05 cần sandbox thật), AC-CHK-04, AC-VOU-02 (chuyển từ P6-04), AC-COD-03, AC-NTF-09 |
+| Test hồi quy | REPRO-06 (hủy rồi IPN thành công → khoản dư, hoàn đúng một lần), REPRO-12 (nút "Thanh toán", domain đúng, đơn hết hạn trả kho); P1 … P13 bằng IPN/QueryDR giả lập ký bằng secret **test**; gửi IPN lặp 10 lần → một tác động; dừng Order khi IPN → IPN vẫn `00`, đơn cập nhật sau khi Order chạy lại; năm `XFAIL(strict)` của P6-05 xử lý theo D-59. Ma trận đầy đủ: `P6_05_PRE_IMPLEMENTATION_REVIEW.md` mục 10 |
+| Điểm phải kiểm thêm (Architect, 01/12/2026) | Hợp đồng S5 đã thống nhất theo D-49 (API 2.4, ARCH 5.4, SEQ-04 trong draw.io; PNG/PDF của SEQ-04 cần xuất lại). Kết quả đối soát có `attempt_id`, trạng thái, số tiền và căn cứ. QueryDR Sandbox phải kiểm chứng thật trước khi đánh dấu VERIFIED. Ưu tiên kiểm lại credentials Sandbox human operator đang giữ từ bài Seminar trước khi nghĩ tới đăng ký mới |
+| Tiêu chí thoát | Luồng VNPay chạy với bộ ký giả lập; V-00 … V-11 chạy nếu credentials Sandbox còn hiệu lực, nếu chưa ghi **NOT VERIFIED**. Điều kiện PASS / CONDITIONAL PASS: `P6_05_PRE_IMPLEMENTATION_REVIEW.md` mục 12 |
 
 ### P6-06. Shipping, COD, Refund
 
@@ -178,7 +180,7 @@ Gỡ `XFAIL` khi nghiệp vụ và bằng chứng tương ứng hoàn tất. Tro
 |---|---|
 | Mục tiêu | Vòng đời giao hàng mô phỏng đầy đủ; COD chỉ thu khi giao; hoàn tiền mô phỏng đúng một lần |
 | Phụ thuộc | P6-04; P6-05 cho hoàn tiền đơn VNPay |
-| Việc làm (MUST) | 1. Vận đơn: tạo/hủy (dấu đã hủy), bàn giao hỏi Order (S7), hành trình, giao thất bại tối đa 3 lần/`REFUSED`, chuyển hoàn (S8), `RETURNED` (UC22). 2. Tra vận đơn công khai chỉ cột công khai, giới hạn tần suất (UC08). 3. COD: tạo (có `user_id`), thu khi `DELIVERED`, hủy, đối soát (UC25). 4. Nhận hàng hoàn: kiểm từng dòng nhập lại/ghi hỏng → Catalog, vận đơn, hoàn tiền hoặc hủy COD (UC23). 5. Admin ghi nhận hoàn tất hoàn tiền (mô phỏng) → `REFUND_COMPLETED` → `order_refund_requests` (UC26) |
+| Việc làm (MUST) | 1. Vận đơn: tạo/hủy (dấu đã hủy), bàn giao hỏi Order (S7), hành trình, giao thất bại tối đa 3 lần/`REFUSED`, chuyển hoàn (S8), `RETURNED` (UC22). 2. Tra vận đơn công khai chỉ cột công khai, giới hạn tần suất (UC08). 3. COD: thu khi `DELIVERED`, đối soát, UI (UC25). Consumer tạo/hủy COD đã chuyển sang P6-05 (D-50). 4. Nhận hàng hoàn: kiểm từng dòng nhập lại/ghi hỏng → Catalog, vận đơn, hoàn tiền hoặc hủy COD (UC23). 5. Admin ghi nhận hoàn tất hoàn tiền (mô phỏng) → `REFUND_COMPLETED` → `order_refund_requests` (UC26) |
 | AC | AC-SHP-01 … 04, AC-SHP-06, AC-COD-01/02, AC-REF-01/02, AC-PAY-05, AC-PAY-10, AC-INV-04, AC-OBX-01 (hủy trước tạo vận đơn) |
 | Test hồi quy | REPRO-05 (không xác nhận COD trước giao), REPRO-07 (đơn VNPay đã trả bị hoàn → `RETURNED`, hoàn tiền, nhập kho sau kiểm), REPRO-08 (Shipping ngừng khi IPN → vận đơn được tạo khi Shipping sống lại), REPRO-10 (tra vận đơn không lộ dữ liệu cá nhân); gửi lặp mọi lệnh outbox → không nhập kho hai lần, không hoàn hai lần |
 | Tiêu chí thoát | Chuỗi COD: đặt → bàn giao → giao → thu → đối soát chạy qua Gateway; chuỗi hoàn hàng chạy đủ |
@@ -250,7 +252,7 @@ Gỡ `XFAIL` khi nghiệp vụ và bằng chứng tương ứng hoàn tất. Tro
 
 | Mục | Ảnh hưởng | Xử lý |
 |---|---|---|
-| O-05 công nghệ seminar (UNKNOWN) | Không chặn P6-00 … P6-04 | Khi có thông tin chính thức: đánh giá lại trước P6-08 |
+| O-05 công nghệ seminar: VNPay Sandbox, Python/FastAPI (đã xác nhận; tham khảo `FogzxJE/vnpay-sandbox-python`) | Không chặn P6-00 … P6-05 | Credentials do operator giữ, NOT VERIFIED; kiểm thật theo V-xx (P6-05 mục 13), IPN công khai ở P6-10 |
 | O-06 chữ ký QueryDR | Đối soát tự động có thể phải giữ `UNCERTAIN` lâu hơn | Đóng bằng V-05; trước đó không ghi nhận tiền dựa trên QueryDR chưa kiểm được chữ ký |
 | E-28 tính duy nhất `vnp_TransactionNo` | Chỉ mục thường + cờ `CONFLICT` | Đóng bằng V-10 |
 | Credentials VNPay, Gmail, ngrok | V-xx, G-xx, AC-NTF-03, AC-RCN-05, AC-OPS-01 | Chủ dự án cung cấp vào `.env`; chưa có thì ghi NOT VERIFIED |

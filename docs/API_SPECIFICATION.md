@@ -103,7 +103,7 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 | `POST` | `/api/v1/orders` | Khách hàng (JWT) | UC10, UC11, UC12 | Đặt hàng (Saga); VNPay: trả liên kết thanh toán nếu tạo được | header Idempotency-Key; address_id, address_version, payment_method, voucher_code, seen{lines[{book_id, quantity, unit_price}], discount, shipping_fee} | 201 {order_id, order_code, status, total, payment_url?, payment_deadline_at?} | 403 EMAIL_NOT_VERIFIED \| ACCOUNT_LOCKED, 409 CHECKOUT_IN_PROGRESS \| CHECKOUT_CHANGED (giá, phí, giảm giá, địa chỉ) \| INSUFFICIENT_STOCK \| VOUCHER_INVALID \| IDEMPOTENCY_CONFLICT, 422 PAYMENT_METHOD_NOT_ALLOWED \| ADDRESS_NOT_FOUND, 503 (Auth/Catalog/Shipping không phản hồi) | Idempotency-Key (24 giờ) | Trình duyệt |
 | `GET` | `/api/v1/orders` | Khách hàng (JWT) | UC13 | Đơn của tôi (không gồm FAILED) | status, page | 200 | — | — | Trình duyệt |
 | `GET` | `/api/v1/orders/{order_id}` | Khách hàng (JWT) | UC13 | Chi tiết đơn + dòng thời gian | — | 200 {order, items[], history[], voucher} | 404 ORDER_NOT_FOUND (gồm đơn của khách khác, theo §1.1) | — | Trình duyệt |
-| `POST` | `/api/v1/orders/{order_id}/payments` | Khách hàng (JWT) | UC12 | Thanh toán / thanh toán lại VNPay | header Idempotency-Key | 201 {attempt_id, payment_url, expires_at} \| 200 (lần thử PENDING còn hạn) | 409 ORDER_NOT_PAYABLE \| PAYMENT_WINDOW_CLOSED \| PAYMENT_UNDER_RECONCILIATION, 503 PAYMENT_UNAVAILABLE | Idempotency-Key + UNIQUE lần thử mở | Trình duyệt |
+| `POST` | `/api/v1/orders/{order_id}/payments` | Khách hàng (JWT) | UC12 | Thanh toán / thanh toán lại VNPay. Order gọi S4 với `request_key = pay:<Idempotency-Key>` | header Idempotency-Key (giữ khóa khi retry kỹ thuật, tạo khóa mới khi khách chủ động thanh toán lại) | 201 {attempt_id, status, payment_url, expires_at, replayed} \| 200 (lần thử PENDING còn hạn; hoặc gửi lại cùng khóa: cùng lần thử với trạng thái hiện tại, `payment_url` chỉ có khi lần thử còn PENDING trong hạn, Order còn mở và Payment chưa ghi nhận tiền) | 404 ORDER_NOT_FOUND, 409 ORDER_NOT_PAYABLE \| PAYMENT_WINDOW_CLOSED \| PAYMENT_UNDER_RECONCILIATION \| PAYMENT_ALREADY_RECEIVED \| IDEMPOTENCY_CONFLICT, 503 PAYMENT_UNAVAILABLE | Idempotency-Key + UNIQUE lần thử mở; ánh xạ khóa → lần thử ở Payment (D-54, **APPROVED**) | Trình duyệt |
 | `POST` | `/api/v1/orders/{order_id}/cancel` | Khách hàng (JWT) | UC14 | Khách hủy đơn | reason_code | 200 | 404 ORDER_NOT_FOUND, 409 NOT_CANCELLABLE \| ALREADY_CANCELLED | Trạng thái đơn | Trình duyệt |
 | `POST` | `/api/v1/orders/{order_id}/reorder` | Khách hàng (JWT) | UC16 | Mua lại (COULD) | — | 200 {added[], skipped[]} | — | — | Trình duyệt |
 | `GET` | `/api/v1/admin/orders` | Admin (JWT, role admin) | UC21 | Danh sách đơn, hàng đợi (cần đóng gói, hàng hoàn chờ kiểm) | status, queue, page | 200 | — | — | Trình duyệt |
@@ -118,27 +118,31 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 | `GET` | `/internal/orders/review-eligibility` | Nội bộ (token nội bộ) | UC15 | Khách có đơn DELIVERED chứa sách? | user_id, book_id | 200 {eligible, order_id?} | — | Chỉ đọc | Catalog |
 | `POST` | `/internal/orders/{order_id}/handover` | Nội bộ (token nội bộ) | UC22 | Chấp nhận bàn giao (PROCESSING → SHIPPING) | shipment_id | 200 {accepted:true} | 409 ORDER_NOT_HANDOVERABLE | Trạng thái đơn (gửi lại → 200) | Shipping |
 | `POST` | `/internal/orders/{order_id}/shipping-events` | Nội bộ (token nội bộ) | UC22 | Giao thành công / chuyển hoàn | type (DELIVERED \| RETURNING), occurred_at | 200 | 409 INVALID_STATE | Trạng thái đơn | Shipping |
-| `POST` | `/internal/orders/{order_id}/payment-events` | Nội bộ (token nội bộ) | UC12, UC24, UC26, UC30 | Sự kiện thanh toán từ Payment | event_id, aggregate_seq, type (ATTEMPT_PAID \| ATTEMPT_FAILED \| ATTEMPT_EXPIRED \| ATTEMPT_UNCERTAIN \| REFUND_COMPLETED), attempt_id, amount, evidence (IPN \| QUERYDR \| ADMIN), refund_id? (REFUND_COMPLETED), occurred_at | 200 | 409 NOT_READY | Khóa dòng đơn + cập nhật có điều kiện (`counted_attempt_id IS NULL`, `order_refund_requests.status = 'REQUESTED'`); FIFO theo đơn | Payment (outbox) |
+| `POST` | `/internal/orders/{order_id}/payment-events` | Nội bộ (token nội bộ) | UC12, UC24, UC26, UC30 | Sự kiện thanh toán từ Payment | event_id, aggregate_seq, type (ATTEMPT_PAID \| ATTEMPT_FAILED \| ATTEMPT_EXPIRED \| ATTEMPT_UNCERTAIN \| REFUND_COMPLETED), attempt_id, amount, evidence (IPN \| QUERYDR \| ADMIN), refund_id? (REFUND_COMPLETED), occurred_at | 200 | 409 NOT_READY | Khóa dòng đơn + cập nhật có điều kiện (`counted_attempt_id IS NULL`, `order_refund_requests.status = 'REQUESTED'`); FIFO theo đơn ở bên gửi. Bên nhận **không** đòi `aggregate_seq` liên tục; `X-Event-Id`/`X-Aggregate-Seq` chỉ để truy vết (D-60). `ATTEMPT_PAID` và kết quả S5 dùng chung một thủ tục ghi nhận dưới khóa dòng đơn (D-49) | Payment (outbox) |
 
 ### 2.4. Payment Service (`payment-service`, 19 endpoint)
 
+`payment_url` dùng endpoint PAY Sandbox được chọn theo BR-PAY-04. Hợp đồng request/response S4, Return, IPN và S5 giữ nguyên. QueryDR dùng endpoint riêng theo Architecture §7.1.
+
+QueryDR ký `vnp_IpAddr` bằng địa chỉ máy chủ từ `VNPAY_QUERYDR_IP_ADDR`. Khách hàng, Admin, S5 và worker dùng cùng cấu hình. Phản hồi thiếu chữ ký không cung cấp kết quả thanh toán. API Admin trả `502 VNPAY_NO_RESULT` khi truy vấn đã chạy nhưng không có kết quả đủ điều kiện. API xem attempt và S5 tiếp tục trả trạng thái lưu trong Payment. [Đối chiếu QueryDR và bằng chứng nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md)
+
 | Method | Path | Quyền | UC | Mô tả | Request | Response | Lỗi | Idempotency | Bên gọi |
 |---|---|---|---|---|---|---|---|---|---|
-| `GET` | `/api/v1/payments/vnpay/ipn` | VNPay (chữ ký HMAC) | UC12 | IPN từ VNPay (server-to-server, qua URL công khai) | tham số vnp_* có chữ ký | 200 {RspCode, Message} | RspCode 97 chữ ký sai, 01 không tìm thấy, 04 sai số tiền, 02 đã xác nhận, 99 lỗi khác | txn_ref + trạng thái lần thử | VNPay |
-| `GET` | `/api/v1/payments/vnpay/return` | Công khai | UC12 | Trang kết quả gọi để kiểm chữ ký và đọc trạng thái (không cập nhật) | tham số vnp_* từ Return URL | 200 {attempt_id, status, order_id} | 400 INVALID_SIGNATURE | — | Trình duyệt |
+| `GET` | `/api/v1/payments/vnpay/ipn` | VNPay (chữ ký HMAC) | UC12 | IPN từ VNPay (server-to-server, qua URL công khai HTTPS). Thứ tự kiểm: tham số trùng tên → chữ ký → `vnp_TmnCode` → trường bắt buộc → `vnp_TxnRef` → số tiền → bảng quyết định (BR-PAY-06/07, D-58) | tham số vnp_* có chữ ký | 200 {RspCode, Message} | RspCode 97 chữ ký sai, 01 không tìm thấy, 04 sai số tiền, 02 đã xác nhận, 99 lỗi khác. Tham số trùng tên, sai merchant, dữ liệu thiếu/mã không nhận diện → 99 theo chính sách BookStore3P; sau khi xác minh danh tính và số tiền, dữ liệu kết quả thiếu căn cứ được đưa vào đối soát | txn_ref + trạng thái lần thử | VNPay |
+| `GET` | `/api/v1/payments/vnpay/return` | Công khai | UC12 | Trang kết quả gọi để kiểm chữ ký, merchant, số tiền và đọc trạng thái (không cập nhật) | tham số vnp_* từ Return URL | 200 {attempt_id, status, order_id} | 400 INVALID_SIGNATURE (gồm tham số trùng tên, `details.reason`) | — | Trình duyệt |
 | `GET` | `/api/v1/payments/attempts/{attempt_id}` | Khách hàng (JWT) | UC12 | Hỏi lại trạng thái (có thể kích hoạt querydr ≤ 1 lần/30 giây); chỉ chủ lần thử | — | 200 {status, order_id, paid_at?} | 404 (không có hoặc không phải của mình) | — | Trình duyệt |
 | `GET` | `/api/v1/payments/orders/{order_id}` | Khách hàng (JWT) | UC13 | Lần thử, khoản dư, hoàn tiền, COD của đơn; lọc `user_id` = JWT trên `payment_attempts`/`cod_records` | — | 200 {attempts[], refunds[], cod?} | 404 (không có dòng nào khớp order_id và user_id: của người khác hoặc chưa có dữ liệu thanh toán) | — | Trình duyệt |
 | `GET` | `/api/v1/admin/payments/attempts` | Admin (JWT, role admin) | UC24 | Hàng đợi đối soát (UNCERTAIN, LATE_SUCCESS, CONFLICT, CUSTOMER_CARE) | queue, page | 200 | — | — | Trình duyệt |
 | `POST` | `/api/v1/admin/payments/attempts/{attempt_id}/reconcile` | Admin (JWT, role admin) | UC24, UC31 | Đối soát ngay bằng querydr | — | 200 {status} | 502 VNPAY_NO_RESULT (trạng thái giữ nguyên) | — | Trình duyệt |
-| `POST` | `/api/v1/admin/payments/attempts/{attempt_id}/resolve` | Admin (JWT, role admin) | UC24 | Chốt thủ công sau 7 ngày (bằng chứng) | result, evidence | 200 | 409 NOT_RESOLVABLE, 422 | — | Trình duyệt |
+| `POST` | `/api/v1/admin/payments/attempts/{attempt_id}/resolve` | Admin (JWT, role admin) | UC24 | Chốt thủ công sau 7 ngày (bằng chứng) | result, evidence {reference, note?, txn_ref, amount, transaction_no, paid_at cho PAID} | 200 | 409 NOT_RESOLVABLE hoặc TRANSACTION_CONFLICT, 422 | — | Trình duyệt |
 | `POST` | `/api/v1/admin/payments/attempts/{attempt_id}/acknowledge` | Admin (JWT, role admin) | UC24 | Đánh dấu đã xem xét cờ review | note | 200 | — | — | Trình duyệt |
 | `GET` | `/api/v1/admin/cod-records` | Admin (JWT, role admin) | UC25 | COD theo trạng thái | status | 200 | — | — | Trình duyệt |
 | `POST` | `/api/v1/admin/cod-records/settle` | Admin (JWT, role admin) | UC25 | Đối soát COD (một hoặc nhiều) | cod_ids[], settlement_ref | 200 {settled[], skipped[]} | 422 | Trạng thái COLLECTED | Trình duyệt |
 | `GET` | `/api/v1/admin/refunds` | Admin (JWT, role admin) | UC26 | Hàng đợi hoàn tiền | status | 200 | — | — | Trình duyệt |
 | `POST` | `/api/v1/admin/refunds/{refund_id}/complete` | Admin (JWT, role admin) | UC26 | Ghi nhận hoàn tất (mô phỏng) | reference_no, note | 200 | 409 ALREADY_COMPLETED, 422 | Trạng thái REQUESTED | Trình duyệt |
 | `GET` | `/api/v1/admin/payments/summary` | Admin (JWT, role admin) | UC28 | Tiền đã thu, COD, hoàn tiền cho dashboard | — | 200 | — | — | Trình duyệt |
-| `POST` | `/internal/payment-attempts` | Nội bộ (token nội bộ) | UC10, UC12 | Tạo lần thử VNPay (hoặc trả lần thử PENDING còn hạn) | order_id, order_code, user_id, amount, order_deadline_at, client_ip, request_key | 201 {attempt_id, payment_url, expires_at} \| 200 (lần thử cũ) | 409 PAYMENT_UNDER_RECONCILIATION \| PAYMENT_WINDOW_CLOSED, 422 AMOUNT_BELOW_MINIMUM | UNIQUE lần thử mở theo đơn + request_key | Order |
-| `POST` | `/internal/payment-attempts/reconcile` | Nội bộ (token nội bộ) | UC30, UC31 | Truy vấn các lần thử chưa chốt của đơn và trả tổng hợp | order_id | 200 {attempts[{id, status}], has_paid, open_count} | — | Chỉ cập nhật theo kết quả đã xác minh | Order (worker UC30) |
+| `POST` | `/internal/payment-attempts` | Nội bộ (token nội bộ) | UC10, UC12 | Tạo lần thử VNPay (hoặc trả lần thử PENDING còn hạn). Không tạo khi đã có lần thử ghi nhận tiền hoặc lần thử chưa đối soát (BR-PAY-02) | order_id, order_code, user_id, amount, order_deadline_at, client_ip, request_key, order_open (mặc định true) | 201 {attempt_id, status, payment_url, expires_at} \| 200 (lần thử cũ; hoặc cùng request_key: cùng lần thử, trạng thái hiện tại, `replayed: true`) | 409 ORDER_NOT_PAYABLE \| PAYMENT_UNDER_RECONCILIATION \| PAYMENT_WINDOW_CLOSED \| PAYMENT_ALREADY_RECEIVED \| IDEMPOTENCY_CONFLICT (cùng request_key khác nội dung), 422 AMOUNT_BELOW_MINIMUM | Khóa advisory theo đơn + UNIQUE lần thử mở; ánh xạ bền vững (order_id, request_key) → attempt_id kèm hash nội dung (D-54, **APPROVED**) | Order |
+| `POST` | `/internal/payment-attempts/reconcile` | Nội bộ (token nội bộ) | UC30, UC31 | Đối soát các lần thử chưa chốt của đơn (QueryDR ≤ 6 s, tổng ≤ 8 s) rồi trả tổng hợp từ **một** snapshot (D-49, ví dụ mục 3) | order_id | 200 {order_id, snapshot_at, querydr, attempts[{attempt_id, txn_ref, status, amount, evidence, paid_at, money_received, countable}], has_paid, paid_attempt_id, open_count}. `attempts = []`: Payment không có lần thử nào của đơn. Lỗi/timeout là "không có thông tin", khác danh sách rỗng | 503 (Order coi như không có thông tin, D-56) | Chỉ cập nhật theo kết quả đã xác minh | Order (worker UC30) |
 | `POST` | `/internal/cod-records` | Nội bộ (token nội bộ) | UC10 | Tạo bản ghi COD | order_id, order_code, user_id, amount | 201 \| 200 \| 200 (dấu đã hủy → bỏ qua) | — | UNIQUE order_id | Order (outbox) |
 | `POST` | `/internal/cod-records/{order_id}/collected` | Nội bộ (token nội bộ) | UC22 | COD đã thu khi giao thành công | collected_at | 200 | 409 NOT_READY | Trạng thái | Order (outbox) |
 | `POST` | `/internal/cod-records/{order_id}/cancel` | Nội bộ (token nội bộ) | UC14, UC21, UC23 | Hủy COD (dấu đã hủy nếu chưa có) | reason | 200 | — | UNIQUE order_id | Order (outbox) |
@@ -213,6 +217,30 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 // 200
 {"result": "COUNTED"}     // hoặc "EXCESS_REFUND_REQUESTED", "ALREADY_COUNTED"
 ```
+
+**Đối soát S5 (nội bộ)** — `POST /internal/payment-attempts/reconcile` (D-49)
+
+```json
+{"order_id": "c7…"}
+// 200 — một snapshot dữ liệu
+{"order_id": "c7…", "snapshot_at": "2026-12-01T03:50:02Z", "querydr": "NO_RESULT",
+ "attempts": [
+   {"attempt_id": "e2…", "txn_ref": "BS3Pe2…", "status": "PAID", "amount": 188200, "evidence": "IPN",
+    "paid_at": "2026-12-01T03:20:11Z", "money_received": true, "countable": true},
+   {"attempt_id": "a9…", "txn_ref": "BS3Pa9…", "status": "UNCERTAIN", "amount": 188200, "evidence": null,
+    "paid_at": null, "money_received": false, "countable": false}],
+ "has_paid": true, "paid_attempt_id": "e2…", "open_count": 1}
+```
+
+| Trường | Định nghĩa |
+|---|---|
+| `querydr` | Kết quả của lần đối soát này, chỉ để ghi nhật ký: `NOT_NEEDED`, `APPLIED`, `NO_RESULT`, `UNTRUSTED`, `RATE_LIMITED`, `NOT_CONFIGURED`, `SKIPPED_DEADLINE` |
+| `evidence` | Căn cứ của trạng thái hiện tại: `IPN`, `QUERYDR`, `ADMIN` hoặc `null` |
+| `money_received` | `status` ∈ {`PAID`, `REFUND_PENDING`, `REFUNDED`} |
+| `countable` | `status = PAID` và `evidence` khác `null`. Lần thử đang/đã hoàn tiền **không** đủ điều kiện tính |
+| `has_paid` | Có ít nhất một lần thử `money_received` |
+| `paid_attempt_id` | Lần thử `countable` sớm nhất theo (`paid_at`, `created_at`, `attempt_id`), hoặc `null`. `has_paid = true` với `paid_attempt_id = null` nghĩa là chỉ còn lần thử đang/đã hoàn: Order **không** được xác nhận đơn |
+| `open_count` | Số lần thử `PENDING` + `UNCERTAIN` |
 
 **IPN** — `GET /api/v1/payments/vnpay/ipn?vnp_Amount=18820000&vnp_ResponseCode=00&vnp_TransactionStatus=00&vnp_TxnRef=…&vnp_SecureHash=…`
 

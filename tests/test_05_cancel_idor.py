@@ -3,15 +3,14 @@
 Baseline expectations replaced in P6-04 (evidence: P6-04 report §12):
 - cancel body {reason} -> {reason_code, note} (API_SPECIFICATION 2.3); COD payment_status CANCELLED -> VOID (BR-CAN);
 - stock comes back through the outbox (RELEASE_RESERVATION), not inside the request, so the test waits for it;
-- shipment/COD cancellation are outbox commands kept PENDING (AWAITING_CONSUMER) until Payment/Shipping consume them in
-  P6-05/06 — the baseline read /shipments and /payments records that the target flow does not create yet;
-- the paid-VNPay case needs Payment (P6-05) -> xfail(strict).
+- P6-05 dispatches COD cancellation through Payment. Shipping commands remain queued until P6-06.
+- A paid VNPay order cancelled before packing produces one refund request.
 """
 import time
 import uuid
 
 import httpx
-import pytest
+from tests.p604.conftest import wait_until
 
 
 def _wait_available(http_client: httpx.Client, book_id: str, expected: int, timeout: float = 20.0) -> int:
@@ -56,9 +55,14 @@ def test_customer_cancel_cod_confirmed_releases_stock(
     assert kinds == [("CREATE_COD", "payment"), ("CREATE_SHIPMENT", "shipping"), ("ORDER_PLACED", "notification"),
                      ("RELEASE_RESERVATION", "catalog"), ("CANCEL_SHIPMENT", "shipping"), ("CANCEL_COD", "payment"),
                      ("ORDER_CANCELLED", "notification")]
-    by_type = {e["event_type"]: e for e in outbox}
+    def refunded_queue():
+        result = http_client.get(f"/api/v1/admin/orders/{order_id}", headers=admin_headers).json()["outbox"]
+        by_type = {e["event_type"]: e for e in result}
+        return by_type if by_type["CANCEL_COD"]["status"] == "DISPATCHED" else None
+    by_type = wait_until(refunded_queue)
+    assert by_type and by_type["CREATE_COD"]["status"] == "DISPATCHED"
     assert by_type["RELEASE_RESERVATION"]["status"] == "DISPATCHED"
-    for parked in ("CREATE_COD", "CREATE_SHIPMENT", "CANCEL_SHIPMENT", "CANCEL_COD"):
+    for parked in ("CREATE_SHIPMENT", "CANCEL_SHIPMENT"):
         assert by_type[parked]["status"] == "PENDING" and by_type[parked]["last_error"].startswith("AWAITING_CONSUMER")
 
 
@@ -87,18 +91,34 @@ def test_order_ownership_idor_blocked(
     assert http_client.get(f"/api/v1/orders/{order_id}", headers=cust_a).json()["order"]["status"] == "CONFIRMED"
 
 
-@pytest.mark.xfail(strict=True, reason="P6-05: a VNPay order becomes PAID only through Payment (return/IPN)")
-def test_customer_cannot_cancel_paid_vnpay(
+def test_customer_can_cancel_paid_vnpay_before_packing(
     http_client: httpx.Client,
     customer_factory,
     book_factory,
     vnpay_order_factory,
     vnpay_callback_builder,
+    admin_headers,
 ) -> None:
     book = book_factory(stock_quantity=6)
     cust = customer_factory()
-    order = vnpay_order_factory(cust, book["id"], 1)
-    ok_params = vnpay_callback_builder(order["payment_url"], "00", "00")
-    assert http_client.get("/api/v1/payments/vnpay/return", params=ok_params).status_code == 200
-    deny = http_client.post(f"/api/v1/orders/{order['id']}/cancel", headers=cust[1], json={"reason_code": "CHANGED_MIND"})
-    assert deny.status_code == 409
+    for should_cancel in (True, False):
+        order = vnpay_order_factory(cust, book["id"], 1)
+        oid = order["id"]
+        params = vnpay_callback_builder(order["payment_url"], "00", "00")
+        assert http_client.get("/api/v1/payments/vnpay/ipn", params=params).json()["RspCode"] == "00"
+        def detail():
+            return http_client.get(f"/api/v1/orders/{oid}", headers=cust[1]).json()
+        assert wait_until(lambda: detail()["order"]["payment_status"] == "PAID")
+        if not should_cancel:
+            assert http_client.post(f"/api/v1/admin/orders/{oid}/start-processing", headers=admin_headers).status_code == 200
+        result = http_client.post(f"/api/v1/orders/{oid}/cancel", headers=cust[1], json={"reason_code": "CHANGED_MIND"})
+        assert result.status_code == (200 if should_cancel else 409)
+        data = detail()
+        if should_cancel:
+            assert (data["order"]["status"], data["order"]["payment_status"]) == ("CANCELLED", "REFUND_PENDING")
+            assert len(data["refund_requests"]) == 1
+            assert data["refund_requests"][0]["amount"] == order["total"]
+            assert _wait_available(http_client, book["id"], 6) == 6
+        else:
+            assert data["order"]["status"] == "PROCESSING" and data["refund_requests"] == []
+            assert http_client.get(f"/api/v1/books/{book['id']}").json()["available"] == 5

@@ -1,11 +1,12 @@
 """AC-NTF-05 / AC-NTF-08 (local part): after the whole P6-02 run, no token, token link, recipient address or password
 field appears in the Gateway / Auth / Notification logs, and no delivered outbox event or finished mail keeps a link.
 Runs last (file name). The ngrok part of AC-NTF-08 needs ngrok and stays NOT VERIFIED here."""
+import os
 import pytest
 
 from .conftest import SEEN_SECRETS, docker
 
-CONTAINERS = ["bookstore-api-gateway", "bookstore-auth-service", "bookstore-notification-service"]
+CONTAINERS = [f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-api-gateway", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-auth-service", f"{os.getenv('TEST_STACK_PREFIX', 'bookstore')}-notification-service"]
 
 
 @pytest.fixture(scope="module")

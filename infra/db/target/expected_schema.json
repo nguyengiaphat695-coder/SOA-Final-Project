@@ -1,9 +1,10 @@
 {
  "summary": {
-  "tables": 34,
-  "checks": 123,
-  "check_names_distinct": 113,
-  "foreign_keys_physical": 27
+  "tables": 35,
+  "checks": 124,
+  "check_names_distinct": 114,
+  "foreign_keys_physical": 28,
+  "archive_tables": 2
  },
  "databases": {
   "auth_db": {
@@ -2102,10 +2103,12 @@
      ],
      "unique_constraints": [
       "uq_attempts_id_amount",
-      "uq_payment_attempts_txn_ref"
+      "uq_payment_attempts_txn_ref",
+      "uq_attempts_order_id_id"
      ],
      "unique_indexes": [
-      "uq_attempts_one_open"
+      "uq_attempts_one_open",
+      "uq_attempts_vnp_txn"
      ],
      "foreign_keys": [],
      "checks": [
@@ -2119,8 +2122,7 @@
       "ix_attempts_order",
       "ix_attempts_pending_due",
       "ix_attempts_review",
-      "ix_attempts_uncertain_due",
-      "ix_attempts_vnp_txn"
+      "ix_attempts_uncertain_due"
      ],
      "triggers": []
     },
@@ -2503,6 +2505,253 @@
       "ix_outbox_pending_due"
      ],
      "triggers": []
+    },
+    "payment_attempt_requests": {
+     "columns": {
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "request_key": {
+       "type": "VARCHAR(160)",
+       "not_null": true,
+       "default": ""
+      },
+      "request_hash": {
+       "type": "CHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "attempt_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": "now()"
+      }
+     },
+     "pk": [
+      "order_id",
+      "request_key"
+     ],
+     "foreign_keys": [
+      "fk_par_order_attempt"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "checks": [
+      "ck_par_key_len"
+     ],
+     "indexes": [
+      "ix_par_attempt"
+     ],
+     "triggers": []
+    },
+    "legacy_payments": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "txn_ref": {
+       "type": "VARCHAR(64)",
+       "not_null": true,
+       "default": ""
+      },
+      "order_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "order_code": {
+       "type": "VARCHAR(32)",
+       "not_null": true,
+       "default": ""
+      },
+      "user_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "method": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "amount": {
+       "type": "INTEGER",
+       "not_null": true,
+       "default": ""
+      },
+      "status": {
+       "type": "VARCHAR(20)",
+       "not_null": true,
+       "default": ""
+      },
+      "idempotency_key": {
+       "type": "VARCHAR(128)",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_transaction_no": {
+       "type": "VARCHAR(64)",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_bank_code": {
+       "type": "VARCHAR(30)",
+       "not_null": false,
+       "default": ""
+      },
+      "vnp_response_code": {
+       "type": "VARCHAR(10)",
+       "not_null": false,
+       "default": ""
+      },
+      "payment_url": {
+       "type": "TEXT",
+       "not_null": false,
+       "default": ""
+      },
+      "paid_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": false,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "updated_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "foreign_keys": [],
+     "unique_constraints": [
+      "payments_idempotency_key_key"
+     ],
+     "unique_indexes": [
+      "ix_payments_txn_ref"
+     ],
+     "checks": [
+      "ck_payments_amount",
+      "ck_payments_method",
+      "ck_payments_status"
+     ],
+     "indexes": [
+      "ix_payments_order_code",
+      "ix_payments_order_id",
+      "ix_payments_user_id"
+     ],
+     "triggers": [
+      "trg_legacy_read_only"
+     ],
+     "archive": true,
+     "pk_name": "payments_pkey"
+    },
+    "legacy_payment_logs": {
+     "columns": {
+      "id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "payment_id": {
+       "type": "UUID",
+       "not_null": true,
+       "default": ""
+      },
+      "event_type": {
+       "type": "VARCHAR(40)",
+       "not_null": true,
+       "default": ""
+      },
+      "raw_payload": {
+       "type": "JSONB",
+       "not_null": false,
+       "default": ""
+      },
+      "is_valid_signature": {
+       "type": "BOOLEAN",
+       "not_null": true,
+       "default": ""
+      },
+      "created_at": {
+       "type": "TIMESTAMPTZ",
+       "not_null": true,
+       "default": ""
+      },
+      "attempt_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "cod_record_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "refund_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "signature_valid": {
+       "type": "BOOLEAN",
+       "not_null": false,
+       "default": ""
+      },
+      "response_code": {
+       "type": "VARCHAR(4)",
+       "not_null": false,
+       "default": ""
+      },
+      "result_status": {
+       "type": "VARCHAR(16)",
+       "not_null": false,
+       "default": ""
+      },
+      "actor_id": {
+       "type": "UUID",
+       "not_null": false,
+       "default": ""
+      },
+      "note": {
+       "type": "VARCHAR(500)",
+       "not_null": false,
+       "default": ""
+      }
+     },
+     "pk": [
+      "id"
+     ],
+     "foreign_keys": [
+      "payment_logs_payment_id_fkey"
+     ],
+     "unique_constraints": [],
+     "unique_indexes": [],
+     "checks": [
+      "ck_payment_logs_event_type"
+     ],
+     "indexes": [
+      "ix_payment_logs_payment_id"
+     ],
+     "triggers": [
+      "trg_legacy_read_only"
+     ],
+     "archive": true,
+     "pk_name": "legacy_payment_logs_pkey"
     }
    },
    "functions": [

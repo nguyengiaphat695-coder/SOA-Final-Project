@@ -1,254 +1,125 @@
-import math
-import uuid
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy import func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.clients import notify_order_payment_result
+import logging
+import re
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app import attempts, reconcile, vnpay
+from app.config import get_settings
 from app.database import get_db
-from app.exceptions import AppException
-from app.models import Payment, PaymentLog
-from app.schemas import PaymentListView, PaymentView, VNPayIPNResponse, VNPayReturnView
-from app.security import TokenUser, get_current_user, require_admin
-from app.vnpay_adapter import verify_vnpay_signature
+from app.security import get_current_user
+from bookstore_shared.errors import ApiError
 
-router = APIRouter(prefix="/api/v1/payments", tags=["Payments"])
+router = APIRouter(prefix="/api/v1/payments", tags=["Payment"])
+logger = logging.getLogger(__name__)
+MESSAGES = {"00": "Confirm Success", "01": "Order not Found", "02": "Order already confirmed",
+            "04": "Invalid Amount", "97": "Invalid Checksum", "99": "Unhandled or invalid result"}
 
 
-@router.get("/vnpay/return", response_model=VNPayReturnView)
-async def vnpay_return(request: Request, db: AsyncSession = Depends(get_db)) -> VNPayReturnView:
-    params = dict(request.query_params)
-    txn_ref = params.get("vnp_TxnRef", "")
-    res = await db.execute(select(Payment).where(Payment.txn_ref == txn_ref).with_for_update())
-    payment = res.scalar_one_or_none()
-    if payment is None:
-        raise AppException(status.HTTP_404_NOT_FOUND, "PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán")
-
-    if not verify_vnpay_signature(params):
-        db.add(
-            PaymentLog(
-                payment_id=payment.id,
-                event_type="SIGNATURE_INVALID",
-                raw_payload=params,
-                is_valid_signature=False,
-            )
-        )
-        await db.commit()
-        raise AppException(status.HTTP_400_BAD_REQUEST, "INVALID_SIGNATURE", "Chữ ký VNPay không hợp lệ")
-
-    vnp_amount_str = params.get("vnp_Amount", "0")
+async def _callback(db, raw, *, ipn):
     try:
-        vnp_amount = int(vnp_amount_str)
-    except ValueError:
-        vnp_amount = -1
-    if vnp_amount != payment.amount * 100:
-        raise AppException(status.HTTP_400_BAD_REQUEST, "INVALID_AMOUNT", "Số tiền giao dịch không khớp")
-
-    if payment.status == "PENDING":
-        response_code = params.get("vnp_ResponseCode", "")
-        txn_status = params.get("vnp_TransactionStatus", "")
-        new_status = "PAID" if (response_code == "00" and txn_status == "00") else "FAILED"
-
-        await notify_order_payment_result(payment.order_id, new_status)
-
-        payment.status = new_status
-        payment.vnp_transaction_no = params.get("vnp_TransactionNo")
-        payment.vnp_bank_code = params.get("vnp_BankCode")
-        payment.vnp_response_code = response_code
-        if new_status == "PAID":
-            payment.paid_at = datetime.now(timezone.utc)
-
-        db.add(
-            PaymentLog(
-                payment_id=payment.id,
-                event_type="RETURN_CALLBACK",
-                raw_payload=params,
-                is_valid_signature=True,
-            )
-        )
-        await db.commit()
-        await db.refresh(payment)
-    else:
-        db.add(
-            PaymentLog(
-                payment_id=payment.id,
-                event_type="RETURN_CALLBACK",
-                raw_payload=params,
-                is_valid_signature=True,
-            )
-        )
-        await db.commit()
-
-    msg = "Thanh toán VNPay thành công" if payment.status == "PAID" else "Thanh toán VNPay không thành công hoặc đã bị hủy"
-    return VNPayReturnView(
-        payment_id=payment.id,
-        txn_ref=payment.txn_ref,
-        order_id=payment.order_id,
-        order_code=payment.order_code,
-        amount=payment.amount,
-        status=payment.status,
-        vnp_response_code=payment.vnp_response_code,
-        vnp_transaction_no=payment.vnp_transaction_no,
-        message=msg,
-    )
+        params = vnpay.parse_callback(raw)
+        reason = None
+    except (ValueError, UnicodeError) as exc:
+        params = {}
+        reason = "DUPLICATE_PARAMETER" if str(exc) == "DUPLICATE_PARAMETER" else "INVALID_PARAMETERS"
+    settings = get_settings()
+    signed = (reason is None and settings.vnpay_configured and vnpay.verify(
+        vnpay.pay_canonical(params), params.get("vnp_SecureHash", ""), settings.vnpay_hash_secret
+    ))
+    ref = params.get("vnp_TxnRef", "")
+    amount = params.get("vnp_Amount", "")
+    required = ("vnp_TxnRef", "vnp_Amount", "vnp_ResponseCode", "vnp_TransactionStatus") if ipn else ("vnp_TxnRef", "vnp_Amount")
+    attempt, status = None, None
+    async with db.begin():
+        if reason:
+            rsp = "99"
+        elif not signed:
+            rsp, reason = "97", "BAD_SIGNATURE"
+        elif params.get("vnp_TmnCode") != settings.vnpay_tmn_code:
+            rsp, reason = "99", "WRONG_MERCHANT"
+        elif any(not params.get(field) for field in required) or len(ref) > 64:
+            rsp, reason = "99", "MISSING_OR_INVALID_FIELD"
+        elif not re.fullmatch(r"[0-9]{1,12}", amount) or int(amount) == 0:
+            rsp, reason = "04", "INVALID_AMOUNT"
+        else:
+            attempt = (await db.execute(text("SELECT * FROM payment_attempts WHERE txn_ref=:ref"),
+                                        {"ref": ref})).mappings().first()
+            if attempt is None:
+                rsp, reason = "01", "UNKNOWN_REFERENCE"
+            elif not vnpay.amount_matches(amount, attempt["amount"]):
+                rsp, reason = "04", "AMOUNT_MISMATCH"
+            elif ipn:
+                await attempts.lock(db, f"attempt:{attempt['order_id']}")
+                attempt = await attempts.load(db, attempt["id"], for_update=True)
+                now = await attempts.db_now(db)
+                decision = vnpay.classify_ipn(params, attempt["created_at"], now)
+                rsp, status, reason = await attempts.apply(db, attempt, decision, source="IPN", params=params, now=now)
+            else:
+                rsp, status = "00", attempt["status"]
+        payload = attempts.observation(params) if signed and reason != "WRONG_MERCHANT" else {}
+        if not ipn:
+            payload |= {key: key in params for key in ("vnp_SecureHashType", "vnp_PayDate")}
+        await attempts.log(db, "IPN" if ipn else "RETURN", attempt_id=attempt["id"] if attempt else None,
+                           payload=payload, signature=signed, code=rsp, status=status, note=reason)
+    return rsp, attempt, status, reason
 
 
-@router.get("/vnpay/ipn", response_model=VNPayIPNResponse)
-async def vnpay_ipn(request: Request, db: AsyncSession = Depends(get_db)) -> VNPayIPNResponse:
-    params = dict(request.query_params)
-    txn_ref = params.get("vnp_TxnRef", "")
-    res = await db.execute(select(Payment).where(Payment.txn_ref == txn_ref).with_for_update())
-    payment = res.scalar_one_or_none()
-    if payment is None:
-        return VNPayIPNResponse(RspCode="01", Message="Order not found")
-
-    if not verify_vnpay_signature(params):
-        db.add(
-            PaymentLog(
-                payment_id=payment.id,
-                event_type="SIGNATURE_INVALID",
-                raw_payload=params,
-                is_valid_signature=False,
-            )
-        )
-        await db.commit()
-        return VNPayIPNResponse(RspCode="97", Message="Invalid Signature")
-
+@router.get("/vnpay/ipn")
+async def ipn(request: Request, db=Depends(get_db)):
     try:
-        vnp_amount = int(params.get("vnp_Amount", "0"))
-    except ValueError:
-        vnp_amount = -1
-    if vnp_amount != payment.amount * 100:
-        return VNPayIPNResponse(RspCode="04", Message="Invalid Amount")
-
-    if payment.status != "PENDING":
-        db.add(
-            PaymentLog(
-                payment_id=payment.id,
-                event_type="IPN_CALLBACK",
-                raw_payload=params,
-                is_valid_signature=True,
-            )
-        )
-        await db.commit()
-        return VNPayIPNResponse(RspCode="02", Message="Order already confirmed")
-
-    response_code = params.get("vnp_ResponseCode", "")
-    txn_status = params.get("vnp_TransactionStatus", "")
-    new_status = "PAID" if (response_code == "00" and txn_status == "00") else "FAILED"
-
-    try:
-        await notify_order_payment_result(payment.order_id, new_status)
-    except Exception:
-        return VNPayIPNResponse(RspCode="99", Message="Upstream order sync error")
-
-    payment.status = new_status
-    payment.vnp_transaction_no = params.get("vnp_TransactionNo")
-    payment.vnp_bank_code = params.get("vnp_BankCode")
-    payment.vnp_response_code = response_code
-    if new_status == "PAID":
-        payment.paid_at = datetime.now(timezone.utc)
-
-    db.add(
-        PaymentLog(
-            payment_id=payment.id,
-            event_type="IPN_CALLBACK",
-            raw_payload=params,
-            is_valid_signature=True,
-        )
-    )
-    await db.commit()
-    return VNPayIPNResponse(RspCode="00", Message="Confirm Success")
+        code, _, _, _ = await _callback(db, request.scope["query_string"], ipn=True)
+        if get_settings().payment_test_profile and code == "00" and request.headers.get("X-Request-Id") == "test-payment-ipn-after-commit":
+            import os
+            os._exit(3)
+    except SQLAlchemyError:
+        logger.warning("VNPay IPN database transaction unavailable")
+        code = "99"
+    return {"RspCode": code, "Message": MESSAGES[code]}
 
 
-@router.get("/admin/all", response_model=PaymentListView)
-async def list_all_payments(
-    method: str | None = Query(default=None),
-    status_filter: str | None = Query(default=None, alias="status"),
-    q: str | None = Query(default=None),
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
-    _: TokenUser = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
-) -> PaymentListView:
-    stmt = select(Payment)
-    count_stmt = select(func.count(Payment.id))
-
-    filters = []
-    if method:
-        filters.append(Payment.method == method.strip().upper())
-    if status_filter:
-        filters.append(Payment.status == status_filter.strip().upper())
-    if q:
-        pattern = f"%{q.strip()}%"
-        filters.append(or_(Payment.txn_ref.ilike(pattern), Payment.order_code.ilike(pattern)))
-
-    if filters:
-        stmt = stmt.where(*filters)
-        count_stmt = count_stmt.where(*filters)
-
-    total = int((await db.execute(count_stmt)).scalar_one())
-    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
-
-    stmt = stmt.order_by(Payment.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
-    items = list((await db.execute(stmt)).scalars().all())
-    return PaymentListView(
-        items=[PaymentView.model_validate(p) for p in items],
-        total=total,
-        page=page,
-        page_size=page_size,
-        total_pages=total_pages,
-    )
+@router.get("/vnpay/return")
+async def verify_return(request: Request, response: Response, db=Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    code, attempt, status, reason = await _callback(db, request.scope["query_string"], ipn=False)
+    if code != "00":
+        raise ApiError(400, "INVALID_SIGNATURE", "Không xác minh được kết quả VNPay", {"reason": reason})
+    return {"attempt_id": attempt["id"], "order_id": attempt["order_id"], "status": status}
 
 
-@router.post("/admin/{payment_id}/confirm-cod", response_model=PaymentView)
-async def confirm_cod_payment(
-    payment_id: uuid.UUID,
-    _: TokenUser = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
-) -> Payment:
-    res = await db.execute(select(Payment).where(Payment.id == payment_id).with_for_update())
-    payment = res.scalar_one_or_none()
-    if payment is None:
-        raise AppException(status.HTTP_404_NOT_FOUND, "PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch")
-    if payment.method != "COD":
-        raise AppException(status.HTTP_409_CONFLICT, "NOT_COD_PAYMENT", "Chỉ xác nhận thu hộ cho giao dịch COD")
-    if payment.status != "COD_PENDING":
-        raise AppException(
-            status.HTTP_409_CONFLICT,
-            "INVALID_PAYMENT_STATE",
-            f"Không thể xác nhận thu hộ khi giao dịch đang ở trạng thái '{payment.status}'",
-        )
-
-    await notify_order_payment_result(payment.order_id, "PAID")
-
-    payment.status = "PAID"
-    payment.paid_at = datetime.now(timezone.utc)
-    db.add(
-        PaymentLog(
-            payment_id=payment.id,
-            event_type="COD_CONFIRM",
-            raw_payload={"confirmed_by": "admin"},
-            is_valid_signature=True,
-        )
-    )
-    await db.commit()
-    await db.refresh(payment)
-    return payment
+@router.get("/attempts/{attempt_id}")
+async def get_attempt(attempt_id: UUID, user=Depends(get_current_user), db=Depends(get_db)):
+    async with db.begin():
+        attempt = await attempts.load(db, attempt_id)
+        if attempt is None or attempt["user_id"] != user.id:
+            raise ApiError(404, "PAYMENT_NOT_FOUND", "Không tìm thấy lần thử")
+    if attempt["status"] == "PENDING":
+        await reconcile.query(attempt_id=attempt_id)
+        async with db.begin():
+            attempt = await attempts.load(db, attempt_id)
+    return {key: attempt[key] for key in ("order_id", "status", "paid_at")}
 
 
-@router.get("/order/{order_id}", response_model=PaymentView)
-async def get_payment_by_order(
-    order_id: uuid.UUID,
-    current_user: TokenUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> Payment:
-    res = await db.execute(
-        select(Payment).where(Payment.order_id == order_id).order_by(Payment.created_at.desc()).limit(1)
-    )
-    payment = res.scalar_one_or_none()
-    if payment is None:
-        raise AppException(status.HTTP_404_NOT_FOUND, "PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch thanh toán cho đơn hàng này")
-    if current_user.role != "admin" and payment.user_id != current_user.id:
-        raise AppException(status.HTTP_403_FORBIDDEN, "FORBIDDEN", "Bạn không có quyền xem giao dịch này")
-    return payment
+@router.get("/orders/{order_id}")
+async def list_order_payments(order_id: UUID, user=Depends(get_current_user), db=Depends(get_db)):
+    async with db.begin():
+        args = {"order": order_id, "user": user.id}
+        attempt_rows = (await db.execute(text("""
+            SELECT id AS attempt_id,txn_ref,status,amount,created_at,expires_at,paid_at,vnp_bank_code,vnp_transaction_no
+            FROM payment_attempts WHERE order_id=:order AND user_id=:user ORDER BY created_at DESC,id
+        """), args)).mappings().all()
+        refund_rows = (await db.execute(text("""
+            SELECT r.id AS refund_id,r.attempt_id,r.amount,r.attempt_role,r.reason,r.status,r.requested_at,r.completed_at
+            FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id
+            WHERE a.order_id=:order AND a.user_id=:user ORDER BY r.requested_at DESC,r.id
+        """), args)).mappings().all()
+        cod = (await db.execute(text("""
+            SELECT id AS cod_id,status,amount,collected_at,settled_at,cancelled_at
+            FROM cod_records WHERE order_id=:order AND user_id=:user
+        """), args)).mappings().first()
+    if not attempt_rows and cod is None:
+        raise ApiError(404, "PAYMENT_NOT_FOUND", "Không tìm thấy thanh toán của đơn")
+    return {"attempts": [dict(row) for row in attempt_rows], "refunds": [dict(row) for row in refund_rows],
+            "cod": dict(cod) if cod else None}

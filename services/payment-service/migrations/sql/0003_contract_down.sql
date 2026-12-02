@@ -1,0 +1,13 @@
+DROP TABLE payment_attempt_requests;
+ALTER TABLE payment_attempts DROP CONSTRAINT uq_attempts_order_id_id;
+DROP INDEX uq_attempts_vnp_txn;
+CREATE INDEX ix_attempts_vnp_txn ON payment_attempts (vnp_transaction_no) WHERE vnp_transaction_no IS NOT NULL;
+DROP TABLE payment_logs;
+DROP TRIGGER trg_legacy_read_only ON legacy_payment_logs;
+DROP TRIGGER trg_legacy_read_only ON legacy_payments;
+DROP FUNCTION reject_modification();
+COMMENT ON TABLE legacy_payment_logs IS NULL;
+COMMENT ON TABLE legacy_payments IS NULL;
+ALTER TABLE legacy_payment_logs RENAME TO payment_logs;
+ALTER INDEX legacy_payment_logs_pkey RENAME TO payment_logs_pkey;
+ALTER TABLE legacy_payments RENAME TO payments;

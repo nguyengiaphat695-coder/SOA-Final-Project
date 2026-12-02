@@ -1,55 +1,59 @@
-import { apiFetch, sessionReady } from "./api.js";
-import { formatVnd, initLayout, refreshCartBadge } from "./ui.js";
+import { apiFetch, getToken, sessionReady } from "./api.js";
+import { initLayout, refreshCartBadge } from "./ui.js";
 
-function renderResult(success, data) {
+const resultViews = {
+  PAID: ["Đã xác nhận thanh toán", "BookStore3P đã ghi nhận tiền từ VNPay.", "text-emerald-700"],
+  PENDING: ["Đang xác nhận thanh toán", "Trạng thái sẽ được cập nhật sau khi BookStore3P nhận kết quả từ VNPay.", "text-amber-700"],
+  UNCERTAIN: ["Đang đối soát thanh toán", "Vui lòng kiểm tra lại trạng thái đơn hàng.", "text-amber-700"],
+  FAILED: ["Thanh toán chưa thành công", "Mở chi tiết đơn để thử lại nếu còn thời gian thanh toán.", "text-rose-700"],
+  EXPIRED: ["Liên kết đã hết hạn", "Kiểm tra chi tiết đơn hàng để biết trạng thái hiện tại.", "text-rose-700"],
+  REFUND_PENDING: ["Đã yêu cầu hoàn tiền", "Yêu cầu hoàn tiền mô phỏng đang chờ xử lý.", "text-amber-700"],
+  REFUNDED: ["Đã ghi nhận hoàn tiền", "Khoản thanh toán đã được xử lý theo quy trình hoàn tiền mô phỏng.", "text-emerald-700"],
+};
+
+function renderResult(status, orderId, error) {
+  const [title, message, color] = resultViews[status]
+    || ["Không xác minh được kết quả", error || "Vui lòng xem trạng thái trong đơn hàng.", "text-rose-700"];
   document.getElementById("result-loading").classList.add("hidden");
   document.getElementById("result-card").classList.remove("hidden");
-
-  const iconEl = document.getElementById("result-icon");
   const titleEl = document.getElementById("result-title");
-  const msgEl = document.getElementById("result-message");
-
-  if (success) {
-    iconEl.className = "w-16 h-16 rounded-full mx-auto flex items-center justify-center bg-emerald-100 text-emerald-700";
-    iconEl.innerHTML = `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
-    titleEl.textContent = "Thanh toán VNPay thành công!";
-  } else {
-    iconEl.className = "w-16 h-16 rounded-full mx-auto flex items-center justify-center bg-rose-100 text-rose-700";
-    iconEl.innerHTML = `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
-    titleEl.textContent = "Thanh toán chưa hoàn tất";
+  titleEl.textContent = title;
+  titleEl.className = `text-2xl font-extrabold ${color}`;
+  document.getElementById("result-message").textContent = message;
+  if (orderId) {
+    document.getElementById("result-order-link").href = `/orders.html?id=${encodeURIComponent(orderId)}`;
   }
+}
 
-  msgEl.textContent = data.message || "Không xác định được trạng thái giao dịch.";
-  document.getElementById("res-order-code").textContent = data.order_code || "—";
-  document.getElementById("res-txn-ref").textContent = data.txn_ref || "—";
-  document.getElementById("res-vnp-no").textContent = data.vnp_transaction_no || "—";
-  document.getElementById("res-vnp-code").textContent = data.vnp_response_code || "—";
-  document.getElementById("res-amount").textContent = data.amount !== undefined ? formatVnd(data.amount) : "—";
+async function poll(attemptId, orderId, remaining = 6) {
+  if (!getToken() || remaining === 0) return;
+  try {
+    const result = await apiFetch(`/api/v1/payments/attempts/${encodeURIComponent(attemptId)}`, { cache: "no-store" });
+    renderResult(result.status, orderId);
+    if (result.status !== "PENDING") return;
+  } catch (err) {
+    if (err.status === 401 || err.status === 404) return;
+  }
+  window.setTimeout(() => poll(attemptId, orderId, remaining - 1), 5000);
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
+  const query = window.location.search;
+  if (query) window.history.replaceState(null, "", window.location.pathname);
+  await sessionReady;
   initLayout();
-  const qs = window.location.search;
-  const params = new URLSearchParams(qs);
-
-  if (!params.get("vnp_TxnRef")) {
-    renderResult(false, {
-      message: "Thiếu tham số giao dịch từ cổng VNPay.",
-    });
+  if (!new URLSearchParams(query).has("vnp_TxnRef")) {
+    renderResult(null, null, "Thiếu tham số giao dịch từ VNPay.");
     return;
   }
-
   try {
-    const res = await apiFetch(`/api/v1/payments/vnpay/return${qs}`);
-    renderResult(res.status === "PAID", res);
+    const result = await apiFetch(`/api/v1/payments/vnpay/return${query}`, { cache: "no-store" });
+    renderResult(result.status, result.order_id);
     refreshCartBadge();
+    if (result.status === "PENDING") {
+      window.setTimeout(() => poll(result.attempt_id, result.order_id), 5000);
+    }
   } catch (err) {
-    renderResult(false, {
-      txn_ref: params.get("vnp_TxnRef") || "—",
-      vnp_response_code: params.get("vnp_ResponseCode") || "—",
-      vnp_transaction_no: params.get("vnp_TransactionNo") || "—",
-      message: err.message || "Xác thực giao dịch VNPay thất bại.",
-    });
+    renderResult(null, null, err.message);
   }
 });

@@ -82,14 +82,14 @@ Danh sách endpoint đầy đủ: [`API_SPECIFICATION.md`](API_SPECIFICATION.md)
 | Docker Compose | Định nghĩa toàn bộ hệ thống trên một máy | Profile `test`, `public` (mục 10) |
 | Prometheus, nginx-exporter, Grafana | Thu thập và hiển thị chỉ số | Chỉ mở `127.0.0.1` |
 | ngrok | URL HTTPS công khai tới Gateway | **Thật** (công cụ); bắt buộc để VNPay gọi IPN |
-| VNPay Sandbox | Cổng thanh toán thử | **Sandbox**; chữ ký QueryDR **NOT VERIFIED** (O-06) |
-| Gmail SMTP | Gửi thư thật | **Thật**; tài khoản chuẩn bị ở tích hợp (O-04) — **NOT VERIFIED** |
+| VNPay Sandbox | Cổng thanh toán thử | **PASS thực tế** cho PAY, IPN, Return và ca hủy. QueryDR **BLOCKED** (O-06) |
+| Gmail SMTP | Gửi thư thật | **PASS thực tế** cho xác thực qua HTTPS và thư xác nhận thanh toán trong buổi merchant2 |
 | Mailpit | SMTP giả lập để test tự động | **Chỉ** profile `test`; không dùng làm bằng chứng nghiệm thu (C-09) |
 
 ### 4.1. Đường đi thực tế của VNPay
 
 1. Khách bấm "Đặt hàng"/"Thanh toán" → trình duyệt → **ngrok** → Gateway → Order → (gọi nội bộ) Payment ký URL PAY với `vnp_ReturnUrl = {PUBLIC_BASE_URL}/payment-result.html`.
-2. Trình duyệt **chuyển hướng** tới `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?…`.
+2. Trình duyệt **chuyển hướng** tới PAY Sandbox mà Payment tạo theo `VNPAY_PAYMENT_URL` (một trong hai URL ở §7.1).
 3. **IPN:** máy chủ VNPay gọi `GET {PUBLIC_BASE_URL}/api/v1/payments/vnpay/ipn?…` → ngrok → Gateway → Payment. Đây là căn cứ cập nhật duy nhất (cùng QueryDR). `IPN URL` được khai báo với VNPay khi đăng ký Sandbox; `PUBLIC_BASE_URL` phải là URL ngrok hiện hành.
 4. **Return URL:** VNPay chuyển hướng trình duyệt về `{PUBLIC_BASE_URL}/payment-result.html?vnp_…` (file tĩnh qua ngrok → Gateway); trang gọi `GET /api/v1/payments/vnpay/return?vnp_…` để Payment **kiểm chữ ký và đọc** trạng thái — không cập nhật.
 5. **QueryDR:** Payment gọi thẳng `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction` (ra Internet, không qua Gateway).
@@ -158,8 +158,8 @@ Worker REC-01 chỉ chạm vào đơn đã `CREATING` quá 2 phút, tức là kh
 | S1 | Order | Catalog | Kiểm giá, trạng thái, tồn khi xem giỏ/thêm giỏ/xem trước | `POST /internal/books/lookup` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | book_ids[] → 200 {books[{id, title, isbn13, sale_price, is_active, available, cover_url, authors}]} | 2 s | 1 lần (chỉ đọc) | — | Giỏ hiển thị dòng "không lấy được giá", chặn checkout; `503` khi thêm giỏ |
 | S2 | Order | Catalog | Giữ kho bước 2 Saga | `POST /internal/reservations` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | order_id, items[{book_id, quantity}] → 201 {items[{book_id, quantity, unit_price}]} \| 200 (đã giữ, cùng nội dung) | 3 s | 2 lần, lùi 200/400 ms, **cùng** order_id | order_id + hash nội dung | Hết lượt: **một transaction** (TX-F) ghi đơn FAILED, idempotency FAILED, gỡ khóa giỏ, outbox trả giữ kho theo order_id (A2); `503`. Không gọi trả kho đồng bộ |
 | S3 | Order | Shipping | Phí vận chuyển bước 4 Saga | `POST /internal/shipping-quotes` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | province, item_count, subtotal_after_discount → 200 {zone, fee, eta_days} | 2 s | 1 lần (chỉ đọc) | — | Bù trừ TX-F như S2, `503` |
-| S4 | Order | Payment | Tạo lần thử VNPay sau commit đơn / khi khách bấm Thanh toán | `POST /internal/payment-attempts` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | order_id, order_code, user_id, amount, order_deadline_at, client_ip, request_key → 201 {attempt_id, payment_url, expires_at} \| 200 (lần thử cũ) | 5 s | Không tự thử lại trong request (khách bấm lại) | request_key + UNIQUE lần thử mở theo đơn | Đơn vẫn PENDING_PAYMENT, phản hồi không có liên kết (BR-CHK-07); Payment đã commit mà mất phản hồi → lần bấm sau nhận lại đúng lần thử PENDING |
-| S5 | Order | Payment | Worker hết hạn: đối soát lần thử chưa chốt (UC31) | `POST /internal/payment-attempts/reconcile` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | order_id → 200 {attempts[{id, status}], has_paid, open_count} | 10 s | Chu kỳ worker kế tiếp (≤ 1 phút) | Chỉ đọc + cập nhật theo kết quả đã xác minh | Không đổi đơn; đơn chốt ở chu kỳ sau; vẫn hủy tại T0+35 nếu không có PAID (UNCERTAIN → PAYMENT_UNCONFIRMED) |
+| S4 | Order | Payment | Tạo lần thử VNPay sau commit đơn / khi khách bấm Thanh toán | `POST /internal/payment-attempts` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | order_id, order_code, user_id, amount, order_deadline_at, client_ip, request_key → 201 {attempt_id, payment_url, expires_at} \| 200 (lần thử cũ) | 5 s | Không tự thử lại trong request (khách bấm lại) | Khóa advisory theo đơn + UNIQUE lần thử mở theo đơn; ánh xạ bền vững (order_id, request_key) → lần thử, cùng khóa luôn trả cùng lần thử (D-54, **APPROVED**) | Đơn vẫn PENDING_PAYMENT, phản hồi không có liên kết (BR-CHK-07); Payment đã commit mà mất phản hồi → lần bấm sau nhận lại đúng lần thử PENDING. Đã có lần thử ghi nhận tiền → `409 PAYMENT_ALREADY_RECEIVED` |
+| S5 | Order | Payment | Worker hết hạn: đối soát lần thử chưa chốt (UC31) | `POST /internal/payment-attempts/reconcile` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | order_id → 200 {order_id, snapshot_at, querydr, attempts[{attempt_id, txn_ref, status, amount, evidence, paid_at, money_received, countable}], has_paid, paid_attempt_id, open_count} (D-49, API 2.4) | 10 s phía Order; Payment tự giới hạn tổng 8 s, QueryDR ≤ 6 s | Chu kỳ worker kế tiếp (≤ 1 phút) | Chỉ đọc + cập nhật theo kết quả đã xác minh | Trong ân hạn: không đổi đơn. Từ T0+35: không xác nhận được `paid_attempt_id` → hủy `PAYMENT_UNCONFIRMED` (D-56) |
 | S6 | Catalog | Order | Quyền viết đánh giá | `GET /internal/orders/review-eligibility` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | user_id, book_id → 200 {eligible, order_id?} | 2 s | Không | Chỉ đọc | `503`, không lưu (BR-REV-11) |
 | S7 | Shipping | Order | Bàn giao: Order chấp nhận chuyển SHIPPING | `POST /internal/orders/{id}/handover` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | — | 3 s | Admin bấm lại | Trạng thái đơn (gửi lại → 200) | Vận đơn giữ READY_TO_SHIP, Admin thử lại; Order đã commit mà mất phản hồi → lần sau 200, Shipping ghi PICKED_UP; lệch kéo dài → hàng đợi REC-10 |
 | S8 | Shipping | Order | Giao thành công / chuyển hoàn | `POST /internal/orders/{id}/shipping-events` | HTTP đồng bộ | Nội bộ `/internal/*` | `X-Internal-Token` | — | 3 s | Admin bấm lại | Trạng thái đơn | Vận đơn giữ nguyên, Admin thử lại (BR-SHP-11) |
@@ -172,7 +172,7 @@ Worker REC-01 chỉ chạm vào đơn đã `CREATING` quá 2 phút, tức là kh
 | A6 | Payment | Order | Lần thử PAID / FAILED / EXPIRED / UNCERTAIN, hoàn tiền hoàn tất | `POST /internal/orders/{id}/payment-events` | Outbox → HTTP | Nội bộ `/internal/*` | `X-Internal-Token` | — | 3 s | Outbox | event_id + aggregate_seq + cập nhật có điều kiện | IPN vẫn trả `00` (Payment đã commit); đơn cập nhật khi Order sống lại (REC-06) |
 | X1 | Payment | VNPay Sandbox | Tạo liên kết thanh toán (không gọi mạng: ký URL) | `URL PAY (redirect trình duyệt)` | Không gọi mạng | Ra Internet | HMAC `vnp_SecureHash` | — | — | — | txn_ref mới mỗi lần thử | — |
 | X2 | VNPay Sandbox | Payment | IPN qua URL công khai → ngrok → Gateway | `GET /api/v1/payments/vnpay/ipn` | HTTP đồng bộ | Công khai (qua ngrok, Gateway) | Chữ ký HMAC | tham số `vnp_*` → `{RspCode, Message}` | VNPay quyết định | VNPay gọi lại tối đa 10 lần, cách 5 phút khi không nhận 00/02 | txn_ref + trạng thái lần thử | Ghi nhận trong một transaction rồi trả `00` |
-| X3 | Payment | VNPay Sandbox | Truy vấn kết quả (querydr) | `POST merchant_webapi/api/transaction` | HTTP đồng bộ | Ra Internet | HMAC `vnp_SecureHash` | — | 10 s | Theo lịch BR-RCN-01 | vnp_RequestId mới mỗi lần | Không có kết quả → không đổi trạng thái (UNCERTAIN nếu đã quá hạn) |
+| X3 | Payment | VNPay Sandbox | Truy vấn kết quả (querydr) | `POST merchant_webapi/api/transaction` | HTTP đồng bộ | Ra Internet | HMAC `vnp_SecureHash` | — | 6 s khi chạy trong S5; 10 s ở worker REC-07/08 | Theo lịch BR-RCN-01; giới hạn tần suất bằng cập nhật có điều kiện trên dòng lần thử, commit trước khi gọi mạng | vnp_RequestId mới mỗi lần (32 ký tự hex) | Không có kết quả (kể cả `94`) → không đổi trạng thái (UNCERTAIN nếu đã quá hạn). Chỉ đổi trạng thái tiền khi `VNPAY_QUERYDR_TRUSTED` bật và phản hồi qua đủ kiểm tra (D-55) |
 | X4 | Notification | Gmail SMTP | Gửi thư SMTP (STARTTLS 587, App Password) | `SMTP` | SMTP | Ra Internet | SMTP AUTH (App Password) | — | 15 s | 1, 5, 15, 30, 60 phút; tối đa 6 lần | Message-ID theo event_key | FAILED sau 6 lần; Admin gửi lại (UC29); không cam kết đúng một lần |
 
 ---
@@ -265,6 +265,8 @@ Với COD đã xác nhận, thư có thể tới khách trong khi bản ghi COD 
 | Order | Khóa dòng đơn; `counted_attempt_id IS NULL`, `WHERE status = …`; PK `order_refund_requests.attempt_id` | `200` không đổi |
 | Notification | UNIQUE `event_key`; dấu đã hủy | `200` bản ghi cũ |
 
+Bên nhận **không** kiểm tính liên tục của `aggregate_seq` và không từ chối khi thấy khoảng trống: ngoại lệ D-47 có thể làm một đích thấy dãy số gián đoạn. `X-Event-Id` và `X-Aggregate-Seq` chỉ dùng để truy vết; idempotency dựa trên khóa tự nhiên và chuyển trạng thái có điều kiện ở bảng trên (D-60).
+
 ### 6.3. Timeout sau khi service đích đã commit
 
 | Tình huống | Hệ quả | Xử lý |
@@ -298,7 +300,7 @@ Nguyên tắc: (1) chỉ **bằng chứng đã xác minh** làm thay đổi ti�
 
 | # | Tình huống | Xử lý | Kết quả bảo đảm |
 |---|---|---|---|
-| P1 | IPN đến khi Order ngừng | Payment ghi lần thử `PAID` + outbox `ATTEMPT_PAID` trong một transaction rồi trả `00`; không gọi Order đồng bộ | VNPay không phải gọi lại; Order nhận khi sống lại (A6). Nếu worker hết hạn chạy trước sự kiện: S5 trả `has_paid` → worker xác nhận đơn bằng đúng lần thử đó; sự kiện đến sau thấy lần thử đã được tính → không làm gì |
+| P1 | IPN đến khi Order ngừng | Payment ghi lần thử `PAID` + outbox `ATTEMPT_PAID` trong một transaction rồi trả `00`; không gọi Order đồng bộ | VNPay không phải gọi lại; Order nhận khi sống lại (A6). Nếu worker hết hạn chạy trước sự kiện: S5 trả `paid_attempt_id` → worker xác nhận đơn bằng đúng lần thử đó qua **cùng thủ tục** với sự kiện `ATTEMPT_PAID`, dưới khóa dòng đơn; sự kiện đến sau thấy lần thử đã được tính → không làm gì. `has_paid = true` mà `paid_attempt_id = null` (chỉ còn lần thử đang/đã hoàn) → **không** xác nhận đơn (D-49) |
 | P2 | IPN lặp sau khi lần thử đã đổi trạng thái | `PAID` cho lần thử đã `PAID`/`REFUND_PENDING`/`REFUNDED` → `02`, không đổi; thất bại cho lần thử đã `PAID` → không đổi, cờ `CONFLICT`; thành công có chữ ký cho lần thử `FAILED`/`EXPIRED`/`UNCERTAIN` → `PAID` + `LATE_SUCCESS` (BR-PAY-08) | Không có IPN nào làm lần thử đi lùi |
 | P3 | QueryDR xác nhận `PAID` đúng lúc worker hết hạn chốt T0+35 | Worker gọi S5 **không giữ khóa**, rồi khóa dòng đơn và kiểm lại trạng thái. Sự kiện `PAID` cũng khóa dòng đơn. Bên trước thắng: `CONFIRMED` → worker bỏ qua; `CANCELLED` → `PAID` thành khoản dư, hoàn một lần | Không bao giờ vừa hủy vừa xác nhận (AC-PAY-11) |
 | P4 | Tạo lần thử song song với hủy đơn | Sau khi S4 trả liên kết, Order đọc lại đơn: không còn `PENDING_PAYMENT` → `409 ORDER_NOT_PAYABLE`, không trả liên kết. Khách vẫn trả được bằng liên kết cũ → tiền đến sau hủy | Khoản dư, hoàn đúng một lần (BR-PAY-13); đơn giữ `CANCELLED` |
@@ -307,6 +309,10 @@ Nguyên tắc: (1) chỉ **bằng chứng đã xác minh** làm thay đổi ti�
 | P7 | Sự kiện thanh toán cũ ghi đè trạng thái mới | FIFO theo đơn (`aggregate_seq`) ở bên gửi; ở bên nhận mọi cập nhật có điều kiện (`counted_attempt_id IS NULL`, `WHERE status = 'REQUESTED'`, `WHERE status = 'PENDING_PAYMENT'`); `ATTEMPT_FAILED`/`EXPIRED` không đổi đơn đã có lần được tính | Sự kiện cũ hoặc lặp chỉ trả `200`, không đổi gì |
 | P8 | Thành công đến sau `FAILED`/`EXPIRED` | Lần thử → `PAID` + `LATE_SUCCESS`, vào hàng đợi Admin; Order: đơn còn `PENDING_PAYMENT` chưa có lần được tính → được tính; ngược lại → khoản dư | AC-PAY-07 |
 | P9 | Bằng chứng không xác minh được | Return URL, IPN sai chữ ký, QueryDR không kiểm được chữ ký (O-06) → **không** đổi trạng thái tiền; lần thử giữ `UNCERTAIN` và vào hàng đợi đối soát | Không ghi nhận tiền dựa trên dữ liệu chưa xác minh |
+| P10 | Một `vnp_TransactionNo` xuất hiện ở hai lần thử | Trước khi ghi `PAID`, Payment lấy khóa advisory theo mã giao dịch và kiểm lần thử khác đã mang mã đó. Có → lần thử hiện tại `UNCERTAIN` + `CONFLICT`, không phát `ATTEMPT_PAID` | Không ghi nhận tiền trùng trong hệ thống (D-58) |
+| P11 | Tin có chữ ký đúng nhưng dữ liệu thiếu, mã không nhận diện, `00/00` thiếu `vnp_TransactionNo`/`vnp_PayDate`, tham số trùng tên, sai merchant | Không tự chuyển `PAID`/`FAILED`. Lần thử `PENDING` có thể chuyển `UNCERTAIN` để đối soát (BR-PAY-07). Tham số trùng tên và sai merchant bị từ chối trước khi đọc dữ liệu nghiệp vụ | Dữ liệu không hợp lệ được tách khỏi mã thất bại đã định nghĩa (D-58) |
+| P12 | IPN/QueryDR đến muộn hoặc sai thứ tự | QueryDR gọi ngoài khóa, sau đó khóa dòng lần thử và so với trạng thái **hiện tại** theo bảng chuyển trạng thái; trạng thái đã ghi nhận tiền không lùi; tin trái chiều cho lần thử đã `PAID` chỉ gắn `CONFLICT` | Không làm lùi trạng thái tài chính đã xác minh |
+| P13 | S5 lỗi quanh T0+35 | Trong ân hạn: không đổi đơn. Từ T0+35: hủy `PAYMENT_UNCONFIRMED` dưới khóa dòng đơn, trả kho và voucher đúng một lần; tiền đến sau → khoản dư, hoàn một lần (P3, BR-PAY-13) | Kho không bị giữ vô hạn khi Payment ngừng; không mất tiền (D-56) |
 
 ---
 
@@ -316,24 +322,25 @@ Nguyên tắc: (1) chỉ **bằng chứng đã xác minh** làm thay đổi ti�
 
 | Hạng mục | Tài liệu VNPay | Thiết kế BookStore3P |
 |---|---|---|
-| URL thanh toán (Sandbox) | `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`, GET | Cấu hình `VNPAY_PAYMENT_URL` (sửa domain sai PAY-1) |
+| URL thanh toán (Sandbox) | `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` hoặc `https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html`, GET | So khớp toàn bộ `VNPAY_PAYMENT_URL` với allowlist. Mặc định giữ endpoint đầu. Merchant mới dùng endpoint thứ hai theo thông tin operator nhận từ VNPay. |
 | Tham số PAY bắt buộc | `vnp_Version=2.1.0`, `vnp_Command=pay`, `vnp_TmnCode`, `vnp_Amount`, `vnp_CreateDate`, `vnp_CurrCode=VND`, `vnp_IpAddr`, `vnp_Locale`, `vnp_OrderInfo` (không dấu, không ký tự đặc biệt), `vnp_OrderType`, `vnp_ReturnUrl`, `vnp_ExpireDate`, `vnp_TxnRef`, `vnp_SecureHash` | Đủ; `vnp_OrderInfo = "Thanh toan don hang <mã đơn>"`; `vnp_ExpireDate` = hạn lần thử |
 | Số tiền | Nhân 100, không dấu phân tách | `vnp_Amount = amount × 100`; kiểm lại khi nhận |
 | Thời gian | `yyyyMMddHHmmss`, GMT+7 | Lưu nguyên chuỗi `vnp_CreateDate` để dùng làm `vnp_TransactionDate` khi QueryDR |
-| `vnp_TxnRef` | Không trùng trong ngày | Duy nhất **toàn hệ thống** (UNIQUE), mỗi lần thử một mã |
-| Chữ ký PAY/IPN/Return | Sắp tham số tăng dần theo tên, nối `key=value` bằng `&` (giá trị URL-encode), HMAC-SHA512 với `vnp_HashSecret` (mã mẫu); trang tham số ghi hỗ trợ SHA256, HMACSHA512 | HMAC-SHA512; bỏ `vnp_SecureHash`/`vnp_SecureHashType` khi tính; so sánh thời gian hằng |
-| IPN | GET, cần SSL; phản hồi JSON `RspCode`/`Message`; `00`, `02` → VNPay dừng; `01`, `04`, `97`, `99` hoặc timeout → gọi lại tối đa 10 lần, cách 5 phút | Trả `97` chữ ký sai, `01` không có `txn_ref`, `04` sai số tiền, `02` đã chốt, `00` đã ghi nhận, `99` lỗi khác |
-| Diễn giải kết quả IPN | `vnp_ResponseCode` (00 thành công; **07: trừ tiền thành công, giao dịch bị nghi ngờ**) và `vnp_TransactionStatus` (00 thành công, 01 chưa hoàn tất, 02 lỗi, 04 đảo, 07 nghi gian lận). Mã mẫu của VNPay dùng điều kiện "một trong hai bằng 00" | **Thận trọng hơn mã mẫu** (BR-PAY-07 đã cập nhật): `00`/`00` → `PAID`; một trong hai là `07` → `UNCERTAIN` (Admin); chỉ một trong hai là `00` → `UNCERTAIN` + QueryDR; còn lại → `FAILED` |
+| `vnp_TxnRef` | Alphanumeric[1,100], không trùng trong ngày | Duy nhất **toàn hệ thống** (UNIQUE), mỗi lần thử một mã: `BS3P` + 32 ký tự hex của `attempt_id`. Tiền tố riêng để không trùng giao dịch của dự án khác dùng chung merchant Sandbox (bài Seminar dùng tiền tố `HD`) (D-58) |
+| Chữ ký PAY/IPN/Return | Sắp tham số tăng dần theo tên, nối `key=value` bằng `&` (giá trị URL-encode), HMAC-SHA512 với `vnp_HashSecret` (mã mẫu); trang tham số ghi hỗ trợ SHA256, HMACSHA512 | HMAC-SHA512; bỏ `vnp_SecureHash`/`vnp_SecureHashType` khi tính; so sánh thời gian hằng. Chuỗi truy vấn được phân tích **một lần**; tên tham số trùng lặp → từ chối trước khi kiểm chữ ký; `vnp_SecureHash` phải đúng 128 ký tự hex; dữ liệu đã kiểm chữ ký chính là dữ liệu dùng cho nghiệp vụ. Bỏ tham số rỗng khi ký/kiểm (như mẫu Java của VNPay; **NOT VERIFIED** đến V-02). Kiểm thử bằng vector cố định tính độc lập với mã triển khai (D-58, D-59) |
+| IPN | GET, cần SSL; phản hồi JSON `RspCode`/`Message`; `00`, `02` → VNPay dừng; `01`, `04`, `97`, `99` hoặc timeout → gọi lại tối đa 10 lần, cách 5 phút | Thứ tự: tham số trùng → chữ ký (`97`) → `vnp_TmnCode` → trường bắt buộc/định dạng → `vnp_TxnRef` (`01`) → số tiền (`04`) → khóa dòng lần thử → bảng quyết định (`00`/`02`). Tham số trùng, sai merchant, dữ liệu thiếu/mã không nhận diện: tài liệu VNPay không quy định mã phản hồi; BookStore3P trả `99` theo BR-PAY-06/07. IPN URL cần HTTPS công khai (P6-10) |
+| Diễn giải kết quả IPN | `vnp_ResponseCode` (00 thành công; **07: trừ tiền thành công, giao dịch bị nghi ngờ**) và `vnp_TransactionStatus` (00 thành công, 01 chưa hoàn tất, 02 lỗi, 04 đảo, 07 nghi gian lận). Mã mẫu của VNPay dùng điều kiện "một trong hai bằng 00" | **Thận trọng hơn mã mẫu** (BR-PAY-07 đã cập nhật): `00`/`00` → `PAID`; một trong hai là `07` → `UNCERTAIN` (Admin); chỉ một trong hai là `00` → `UNCERTAIN` + QueryDR; mã thất bại đã biết → `FAILED`; mã lạ hoặc thiếu bằng chứng → đối soát theo BR-PAY-07/08 |
 | Return URL | Chỉ kiểm chữ ký và hiển thị, không cập nhật | Đúng như vậy (BR-PAY-05) |
-| QueryDR | POST JSON `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction`; `vnp_RequestId` không trùng trong ngày; `vnp_TransactionDate` = `vnp_CreateDate` của PAY; chuỗi ký `RequestId|Version|Command|TmnCode|TxnRef|TransactionDate|CreateDate|IpAddr|OrderInfo`; phản hồi ký theo `ResponseId|Command|ResponseCode|Message|TmnCode|TxnRef|Amount|BankCode|PayDate|TransactionNo|TransactionType|TransactionStatus|OrderInfo|PromotionCode|PromotionAmount`; thuật toán ghi `hashWithSecureType` | Theo đúng thứ tự; **thuật toán chưa nêu tên → NOT VERIFIED (O-06)** |
+| QueryDR | POST JSON `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction`. Request ID duy nhất. `vnp_TransactionDate` lấy từ `vnp_CreateDate` của PAY. HMAC-SHA512 trên chuỗi các trường theo thứ tự quy định trong 2.1.0 | `vnp_IpAddr` lấy từ địa chỉ máy chủ cấu hình bằng `VNPAY_QUERYDR_IP_ADDR`. Phản hồi chỉ đổi trạng thái tiền khi trust được bật và chữ ký, merchant, ref, số tiền và điều kiện giao dịch hợp lệ. Provider trả lỗi unsigned 99 trong buổi thật. Giữ trust tắt. Ca `94` và lịch hoãn 5 phút có bằng chứng mock, phạm vi rate limit thật còn mở |
 | Số tiền tối thiểu | 5.000 VND (FAQ, C-04) | `CHECK amount >= 5000` |
-| `vnp_TransactionNo` | "Mã giao dịch ghi nhận tại hệ thống VNPAY", không nêu phạm vi duy nhất | Chỉ mục thường; trùng → cờ `CONFLICT`; UNIQUE sau khi xác minh (ERD E-28) |
+| `vnp_TransactionNo` | "Mã giao dịch ghi nhận tại hệ thống VNPAY", không nêu phạm vi duy nhất | UNIQUE và khóa theo mã ở cả IPN, QueryDR và Admin; trùng → cờ `CONFLICT` |
 | Hoàn tiền API (`vnp_Command=refund`) | Có | **Ngoài phạm vi** (O-12): hoàn tiền mô phỏng |
 
-**Trạng thái:** chưa có credentials Sandbox trong dự án → **NOT VERIFIED**. Danh sách kiểm thử tích hợp cần chạy khi có credentials:
+Ngày 02/12/2026, merchant mới đã có hai giao dịch thanh toán thành công và một giao dịch hủy, cùng IPN và Return có chữ ký hợp lệ trên HTTPS. QueryDR **BLOCKED**, nguyên nhân phản hồi unsigned 99 chưa được xác định. [Báo cáo nghiệm thu và ma trận V00–V11](P6_05_FINAL_ACCEPTANCE_REPORT.md)
 
 | # | Kiểm thử | Kết quả mong đợi |
 |---|---|---|
+| V-00 | Mở URL PAY của lần thử BookStore3P trên stack merchant mới | Cổng thanh toán mở ở đúng endpoint được cấp. Return quay về trang kết quả qua HTTPS |
 | V-01 | Tạo URL PAY, thanh toán thẻ test NCB thành công | Trang VNPay mở; IPN tới URL ngrok; lần thử `PAID`; đơn `CONFIRMED` |
 | V-02 | Chữ ký IPN do VNPay gửi khớp chữ ký tự tính | Không có `97` |
 | V-03 | Khách hủy trên trang VNPay | IPN `vnp_ResponseCode=24` → `FAILED`; đơn vẫn chờ |
@@ -343,7 +350,10 @@ Nguyên tắc: (1) chỉ **bằng chứng đã xác minh** làm thay đổi ti�
 | V-07 | Thanh toán sau `vnp_ExpireDate` | Xác nhận giả định A-05 |
 | V-08 | Return URL với tham số bị sửa | `400 INVALID_SIGNATURE`, không đổi dữ liệu |
 | V-09 | Đơn 4.999 đ | Không có lựa chọn VNPay (`422` nếu gửi thẳng) |
-| V-10 | Kiểm phạm vi duy nhất của `vnp_TransactionNo` qua nhiều giao dịch | Quyết định nâng UNIQUE (E-28) |
+| V-10 | Kiểm phạm vi duy nhất của `vnp_TransactionNo` qua nhiều giao dịch | Xác minh phạm vi duy nhất phía provider (E-28) |
+| V-11 | Gọi QueryDR hai lần cho cùng `vnp_TxnRef` trong 5 phút, mỗi lần một `vnp_RequestId` mới | Xác định `94` áp cho cùng giao dịch hay cùng `vnp_RequestId`; hệ thống không đổi trạng thái khi nhận `94` |
+
+V-01 (phần IPN), V-04 và V-07 cần IPN URL HTTPS công khai được đăng ký cho merchant mới. Các ca có thể chạy trong buổi Sandbox merchant mới, trước full regression và cổng nghiệm thu tích hợp.
 
 ### 7.2. Gmail SMTP và Mailpit
 
@@ -366,7 +376,8 @@ Nguyên tắc: (1) chỉ **bằng chứng đã xác minh** làm thay đổi ti�
 | Database | `POSTGRES_*`, `{AUTH,CATALOG,ORDER,PAYMENT,SHIPPING,NOTIFICATION}_DB_{NAME,USER,PASSWORD}` | postgres, từng service |
 | Bảo mật | `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_ACCESS_TTL_MINUTES=15`, `REFRESH_TTL_DAYS=7`, `INTERNAL_SERVICE_TOKEN` (mục tiêu: một token cho mỗi cặp gọi) | 6 service |
 | Công khai | `PUBLIC_BASE_URL`, `CORS_ALLOWED_ORIGIN` | Auth, Payment, Notification, Gateway |
-| VNPay | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`, `VNPAY_QUERY_URL` | Payment |
+| VNPay | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`, `VNPAY_QUERY_URL` (endpoint QueryDR độc lập ở §7.1), `VNPAY_QUERYDR_IP_ADDR` (IP máy chủ gọi), `VNPAY_RETURN_URL`, `VNPAY_QUERYDR_TRUSTED` (mặc định `false`) | Payment |
+| Thanh toán | `VNPAY_CHECKOUT_ENABLED`, `PAYMENT_EXPIRY_ENABLED` (mặc định `false`; trên dữ liệu legacy chỉ bật sau migration và đối soát được duyệt, D-57) | Order |
 | SMTP | `SMTP_*` | Notification |
 | ngrok | `NGROK_AUTHTOKEN`, `NGROK_DOMAIN` (tùy chọn) | ngrok |
 | Giám sát | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana |
@@ -388,7 +399,7 @@ Secret chỉ nằm trong `.env` (đã nằm trong `.gitignore`), không có tron
 | Xác thực nội bộ | Header `X-Internal-Token` so sánh thời gian hằng; `X-Service-Name` để ghi log; mục tiêu: token riêng cho mỗi cặp gọi (bên nhận biết danh sách bên gọi hợp lệ) | INV-A-03 |
 | Gateway | `/internal/*` → `403`; chỉ Gateway mở cổng ra host; service, database không mở cổng; giới hạn tần suất API xác thực, tra vận đơn | NFR-SEC-02/05 |
 | HTTPS | Lưu lượng công khai qua ngrok (TLS kết thúc tại ngrok); trong máy chủ là HTTP nội bộ | C-02 |
-| Callback VNPay | IPN không dùng JWT; bảo vệ bằng chữ ký HMAC, kiểm `vnp_TmnCode`, `txn_ref`, số tiền, trạng thái; idempotent; ghi log nguyên văn (không có secret) | BR-PAY-06/08 |
+| Callback VNPay | IPN xác minh chữ ký HMAC, `vnp_TmnCode`, `txn_ref`, số tiền và trạng thái. Xử lý idempotent. Audit lưu các trường quan sát được phép và kết quả xác minh | BR-PAY-06/08 |
 | CORS | Chỉ `PUBLIC_BASE_URL` (baseline đang `*`) | — |
 | Dữ liệu cá nhân | Tra vận đơn, đánh giá chỉ trả cột công khai; log không ghi email đầy đủ, SĐT, địa chỉ, token, liên kết chứa token, mật khẩu; metrics không có nhãn định danh | NFR-SEC-04, BR-NTF-15 |
 | Token trong URL | Liên kết trong thư đặt token ở **fragment** (`/verify-email.html#token=…`, `/reset-password.html#token=…`): trình duyệt không gửi fragment lên máy chủ nên token không vào access log Nginx/ngrok, không vào header `Referer`; trang đọc fragment, xóa nó khỏi thanh địa chỉ (`history.replaceState`), gửi token trong **thân** `POST`; trang có `Referrer-Policy: no-referrer` | BR-NTF-15 |
@@ -527,10 +538,10 @@ Sinh tự động từ mô hình endpoint và đặc tả Use Case; kiểm tra: 
 
 | Tiêu chí (điểm) | Đã có ở thiết kế (Phase 02–05) | Còn cần ở triển khai / demo | Đánh giá thiết kế |
 |---|---|---|---|
-| TC1 Phân tích và thiết kế (1.5) | Quy tắc nghiệp vụ, 31 Use Case + đặc tả, ERD 34 bảng + từ điển, kiến trúc, 7 sơ đồ tuần tự, API | Cập nhật README/báo cáo theo thiết kế | Đáp ứng |
+| TC1 Phân tích và thiết kế (1.5) | Quy tắc nghiệp vụ, 31 Use Case + đặc tả, ERD 35 bảng nghiệp vụ + từ điển, kiến trúc, 7 sơ đồ tuần tự, API | Cập nhật README/báo cáo theo thiết kế | Đáp ứng |
 | TC2 Kiến trúc Microservices (1.5) | 6 service theo năng lực, database-per-service, Gateway, Saga, outbox, phân tích coupling/autonomy | Mã đúng ranh giới; thêm Notification | Đáp ứng |
 | TC3 Chức năng và nghiệp vụ (1.5) | 104 tiêu chí nghiệm thu đo được, luồng ngoại lệ | Triển khai và chạy AC | Thiết kế đủ; chưa kiểm chứng |
-| TC4 Giao tiếp và tích hợp (1.0) | Ma trận giao tiếp (timeout, retry, idempotency, lỗi), hợp đồng VNPay đối chiếu tài liệu chính thức, SMTP, ngrok | Kiểm thử V-01…V-10, G-01…G-03 với credentials thật | Thiết kế đủ; tích hợp **NOT VERIFIED** |
+| TC4 Giao tiếp và tích hợp (1.0) | Ma trận giao tiếp, hợp đồng VNPay 2.1.0, SMTP, ngrok | Kiểm thử V00–V11 và bằng chứng SMTP ở báo cáo nghiệm thu | PAY/IPN/Return và một luồng Gmail HTTPS **PASS thực tế**. QueryDR **BLOCKED** |
 | TC5 Dữ liệu và bảo mật (1.0) | Ràng buộc hai trị, JWT + refresh, RBAC, sở hữu tài nguyên, nội bộ, token, PII | Triển khai, kiểm quyền bằng test | Đáp ứng |
 | TC6 Đóng gói và triển khai (1.0) | Compose 6 service + hạ tầng, profile, healthcheck, thứ tự khởi động, kế hoạch migration | Thêm container Notification, Alembic, ngrok | Thiết kế đủ |
 | TC7 Giám sát (1.0) | Chỉ số kỹ thuật + nghiệp vụ, log có request ID, dashboard nghiệp vụ | Thêm metric, dashboard | Thiết kế đủ |
@@ -566,19 +577,19 @@ Thư mục [`docs/diagrams/architecture/`](diagrams/architecture/). Sơ đồ ki
 
 | Mã | Rủi ro / vấn đề | Ảnh hưởng | Xử lý |
 |---|---|---|---|
-| R-01 | Chữ ký QueryDR chưa xác minh (O-06) | Đối soát có thể lỗi chữ ký | NOT VERIFIED; V-05 khi có credentials |
-| R-02 | Chưa có credentials VNPay Sandbox, tài khoản Gmail, ngrok | Không demo được thanh toán/thư thật | Kiểm thử V-01…V-10, G-01…G-03 ở Phase 06 |
+| R-01 | QueryDR unsigned 99, quyền và endpoint dành cho merchant2 cần xác nhận | Không có kết quả đủ điều kiện áp dụng | BLOCKED, giữ trust tắt. V05/V06/V11 ở báo cáo nghiệm thu |
+| R-02 | PAY/IPN/Return và Gmail đã chạy với merchant2 qua HTTPS | Bằng chứng trong phạm vi giao dịch Sandbox và tài khoản đã kiểm | PASS thực tế cho mẫu ở báo cáo nghiệm thu |
 | R-03 | URL ngrok miễn phí đổi mỗi lần chạy | IPN gửi tới URL cũ | Cập nhật `PUBLIC_BASE_URL` và IPN URL trước demo; hoặc tên miền ngrok cố định |
 | R-04 | PostgreSQL là điểm lỗi chung | Toàn hệ thống ngừng ghi | Chấp nhận ở phạm vi đồ án; giải thích AD-08 |
 | R-05 | Token nội bộ dùng chung (baseline) | Lộ một token → gọi được mọi API nội bộ | Mục tiêu: token theo cặp gọi; mạng nội bộ không mở ra host |
 | R-06 | HS256 dùng chung khóa | Service bị chiếm có thể cấp token | SHOULD RS256 (AD-12) |
-| R-07 | `vnp_TransactionNo` chưa rõ phạm vi duy nhất | Có thể bỏ sót xung đột | Chỉ mục + cờ CONFLICT; E-28 |
+| R-07 | `vnp_TransactionNo` chưa rõ phạm vi duy nhất | Có thể bỏ sót xung đột | UNIQUE + cờ CONFLICT; E-28 |
 | R-08 | Bộ hẹn giờ/worker dựa trên đồng hồ máy chủ | Lệch giờ → hết hạn sai vài giây | A-07; đồng bộ giờ hệ điều hành |
 | R-09 | Thiết kế chưa chạy (DDL, endpoint, worker) | Lỗi phát hiện muộn | Phase 06 kiểm từng phần bằng test; Design Review Gate trước khi viết mã |
 | R-10 | Checkout phụ thuộc Auth (S9) | Auth ngừng → không đặt được hàng (`503`), dù chưa giữ gì | Chấp nhận: không được đặt hàng khi không kiểm được tài khoản và địa chỉ; Auth là service nhẹ |
 | R-11 | Lease 30 s ngắn hơn một lần gửi bị treo bất thường | Gửi trùng | Timeout HTTP 3–5 s ≪ 30 s; bên nhận idempotent |
 | R-12 | Lệnh hủy thư token đến muộn | Thư cũ có thể vẫn được gửi | Token cũ đã vô hiệu ở Auth; nêu rõ giới hạn (BR-NTF-15) |
-| O-04, O-05 | Gmail; công nghệ seminar | — | Như Phase 02 |
+| O-04, O-05 | Gmail; công nghệ seminar (đã xác nhận: VNPay Sandbox, Python/FastAPI) | — | O-04 như Phase 02; credentials Seminar NOT VERIFIED (mục VNPay) |
 
 ---
 
@@ -601,7 +612,7 @@ Thư mục [`docs/diagrams/architecture/`](diagrams/architecture/). Sơ đồ ki
 | Q13 | Mỗi service tự kiểm JWT có trùng lặp không? | Có chủ ý: không tin mạng nội bộ, service tự chủ khi Gateway cấu hình sai; thư viện dùng chung, chi phí nhỏ. |
 | Q14 | Làm sao lần theo một lỗi đi qua 3 service? | `X-Request-ID` từ Gateway đi theo lời gọi nội bộ và sự kiện outbox; log JSON có `request_id`. |
 | Q15 | Grafana cho biết điều gì về nghiệp vụ? | Đơn treo, giao dịch chưa rõ, outbox tồn đọng, thư lỗi, hoàn tiền chờ, COD chưa đối soát — đúng các điểm cần người vận hành can thiệp. |
-| Q16 | Hệ thống có thật sự tích hợp VNPay, Gmail chưa? | Chưa: thiết kế đối chiếu tài liệu chính thức; trạng thái **NOT VERIFIED** cho đến khi chạy danh sách kiểm thử V-xx, G-xx với credentials thật. |
+| Q16 | Hệ thống có thật sự tích hợp VNPay, Gmail chưa? | Hai giao dịch VNPay có IPN và Return hợp lệ. Một giao dịch đã nhận email xác thực và email xác nhận thanh toán qua Gmail SMTP. QueryDR thật còn BLOCKED. |
 | Q17 | Thêm Kubernetes có giúp gì? | Không cần cho một máy và một nhóm sinh viên; Compose đủ cho build, chạy, healthcheck, thứ tự khởi động. |
 | Q18 | Đổi quy tắc phí vận chuyển ảnh hưởng service nào? | Chỉ Shipping (cấu hình phí); Order nhận phí qua API và chụp vào đơn. |
 | Q19 | Order lấy địa chỉ giao hàng từ đâu? Có đọc database của Auth không? | Không. Order gọi API nội bộ của Auth với `address_id`; Auth chỉ trả địa chỉ thuộc đúng khách, kèm phiên bản để phát hiện địa chỉ bị sửa sau bước xem trước. |
