@@ -79,6 +79,7 @@ services:
       SERVICE_NAME: catalog-service
       SERVICE_PORT: 8002
       MIGRATION_EXPECTED_DB: ${CATALOG_DB_NAME:-catalog_db}
+      ORDER_SERVICE_URL: http://order-service:8003
       DATABASE_URL: postgresql+asyncpg://${CATALOG_DB_USER:-catalog_user}:${CATALOG_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${CATALOG_DB_NAME:-catalog_db}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}

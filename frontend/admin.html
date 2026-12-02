@@ -52,6 +52,7 @@
         <button type="button" data-admin-tab="vouchers" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Mã giảm giá</button>
         <button type="button" data-admin-tab="shipments" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Vận đơn &amp; Giao hàng</button>
         <button type="button" data-admin-tab="payments" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Thanh toán &amp; Đối soát COD</button>
+        <button type="button" data-admin-tab="reviews" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Đánh giá</button>
       </div>
 
       <section id="tab-books" class="admin-section bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
@@ -174,6 +175,24 @@
           </table>
         </div>
         <div id="admin-shipments-pagination" class="flex justify-center gap-2"></div>
+      </section>
+
+      <section id="tab-reviews" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
+        <h2 class="font-extrabold">Kiểm duyệt đánh giá</h2>
+        <form id="review-filter" class="flex flex-wrap items-end gap-3 text-sm">
+          <label>Sách <select name="book_id" class="block border rounded-lg p-2"><option value="">Tất cả sách</option></select></label>
+          <label>Số sao <select name="rating" class="block border rounded-lg p-2">
+            <option value="">Tất cả</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option>
+          </select></label>
+          <label>Trạng thái <select name="status" class="block border rounded-lg p-2">
+            <option value="">Tất cả</option><option value="VISIBLE">Đang hiển thị</option>
+            <option value="HIDDEN">Đã ẩn</option><option value="DELETED">Đã xóa</option>
+          </select></label>
+          <button type="submit" class="bg-gray-800 text-white px-4 py-2 rounded-lg">Lọc đánh giá</button>
+        </form>
+        <p id="admin-review-feedback" class="text-sm" role="status"></p>
+        <div id="admin-reviews" class="space-y-4"></div>
+        <div id="admin-review-pages" class="flex gap-3"></div>
       </section>
 
       <section id="tab-payments" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">

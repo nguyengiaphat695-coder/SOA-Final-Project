@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, Field
+from sqlalchemy import text
 
 from app import fulfillment, payments
 from app.config import get_settings
@@ -11,7 +12,19 @@ from bookstore_shared.internal_auth import require_internal_caller
 
 payment_caller = require_internal_caller("payment-service", token_getter=lambda: get_settings().internal_service_token)
 shipping_caller = require_internal_caller("shipping-service", token_getter=lambda: get_settings().internal_service_token)
+catalog_caller = require_internal_caller("catalog-service", token_getter=lambda: get_settings().internal_service_token)
 router = APIRouter(prefix="/internal/orders")
+
+
+@router.get("/review-eligibility", dependencies=[Depends(catalog_caller)])
+async def review_eligibility(user_id: UUID, book_id: UUID, db=Depends(get_db)):
+    order_id = (await db.execute(text("""
+        SELECT o.id FROM orders o
+        JOIN order_items i ON i.order_id=o.id AND i.book_id=:book
+        WHERE o.user_id=:owner AND o.status='DELIVERED'
+        ORDER BY o.delivered_at DESC,o.id LIMIT 1
+    """), {"owner": user_id, "book": book_id})).scalar_one_or_none()
+    return {"eligible": True, "order_id": order_id} if order_id else {"eligible": False}
 
 
 class PaymentEvent(BaseModel):

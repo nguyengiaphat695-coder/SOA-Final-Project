@@ -1,6 +1,6 @@
 # BookStore3P — Tiến độ dự án
 
-> Cập nhật lần cuối 02/12/2026 theo quyết định nghiệm thu P6-06 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
+> Cập nhật lần cuối 02/12/2026 theo quyết định nghiệm thu P6-07 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
 
 ## 1. Trạng thái các phase
 
@@ -23,6 +23,8 @@ Phạm vi sản phẩm đóng băng: không bổ sung chức năng kinh doanh ho
 
 Mục tiêu hiện hành sau D-49…D-60 là **35 bảng nghiệp vụ**, hai bảng lưu trữ Payment chỉ đọc và **111 AC**. Số liệu trên ghi lại baseline.
 
+Danh mục sau P6-07 có **108 endpoint**, gồm **34 endpoint Catalog**. Hai API đọc bổ sung phục vụ UC15 và UC20. [Danh mục API](API_SPECIFICATION.md#22-catalog--inventory-service-catalog-service-34-endpoint)
+
 ## 3. Chưa kiểm chứng (NOT VERIFIED)
 
 V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằng chứng thật. QueryDR V05/V06/V11 **BLOCKED**. V04/V07/V08/V09, phạm vi E-28, kiểm thiết bị khác và các bản xuất sơ đồ còn **NOT VERIFIED** ở phạm vi tương ứng. **AC-MIG-01 NOT PASSED**. [Ma trận nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md)
@@ -38,7 +40,8 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-04 Cart, Voucher, Order Saga | **CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED** (Architect, 01/12/2026) | D-47, D-48, G-05, AC-OBX-02/03 với consumer hoạt động và AC-CHK-05 **PASS** trong phạm vi kiểm chứng. Hồi quy **337 PASS, 1 FAIL, 0 SKIP, 6 XFAIL**. Kiểm tập trung **42/42**, Cart **7/7** sau sửa đồng bộ test, lặp ca đồng thời **3/3**, Gateway **10/10**, Outbox **24/24**. Giữ log 329 PASS trước review. [Báo cáo P6-04](P6_04_VERIFICATION_REPORT.md) |
 | P6-05 Payment và VNPay | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | Hai giao dịch Sandbox PAY/IPN/Return thành công, V03 hủy đạt, Gmail qua HTTPS đạt. Full regression 459 collected, 450 PASS, 7 FAIL, 2 strict XFAIL thuộc Shipping, exit 1. Targeted rerun 7/7 PASS, exit 0. QueryDR thực tế BLOCKED, `VNPAY_QUERYDR_TRUSTED=false`. [Báo cáo nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md) |
 | P6-06 Shipping, COD và Refund | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | UC08, UC22, UC23, UC25, UC26. Hồi quy tập trung 58 PASS, 1 FAIL do sắp xếp log tồn theo UUID, exit 1. Rerun 13/13 PASS, exit 0, gồm hai ca Shipping trước đây strict XFAIL. Schema 5/5, Chrome 3/3. Shipping `0003_contract` chặn upgrade trên bản sao có lịch sử. [Báo cáo P6-06](P6_06_VERIFICATION_REPORT.md) |
-| P6-07 … P6-10 | Chưa bắt đầu | Điều kiện P6-10 theo bảng dưới |
+| P6-07 Review & Rating | **PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | UC15, UC20 và AC-REV-01…07. Lần đầu 24 PASS, 1 FAIL do Chrome và pytest chọn chung sách QA. Rerun tập trung 25/25 PASS, Chrome với sách riêng 3/3 PASS. BR-REV-12 giới hạn ghi theo khách còn mở ở mức SHOULD. [Báo cáo P6-07](P6_07_VERIFICATION_REPORT.md) |
+| P6-08 … P6-10 | Chưa bắt đầu | Điều kiện P6-10 theo bảng dưới |
 
 | Điều kiện còn mở | Theo dõi và kiểm lại |
 |---|---|

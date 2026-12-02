@@ -54,17 +54,18 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 | `POST` | `/api/v1/users/me/addresses/{address_id}/default` | Khách hàng (JWT) | UC06 | Đặt địa chỉ mặc định | — | 200 | 403, 404 | — | Trình duyệt |
 | `POST` | `/internal/users/{user_id}/checkout-profile` | Nội bộ (token nội bộ) | UC10, UC11 | Hồ sơ checkout: tài khoản còn hoạt động, email đã xác minh, ảnh chụp địa chỉ **thuộc chính user_id** | address_id | 200 {user_id, is_active, email_verified, email, full_name, address{address_id, recipient_name, recipient_phone, province, ward, street_address, legacy_district, address_version}} | 404 USER_NOT_FOUND, 422 ADDRESS_NOT_FOUND (không có, đã xóa hoặc thuộc người khác) | Chỉ đọc | Order (xem trước, Saga bước 0) |
 
-### 2.2. Catalog & Inventory Service (`catalog-service`, 32 endpoint)
+### 2.2. Catalog & Inventory Service (`catalog-service`, 34 endpoint)
 
 | Method | Path | Quyền | UC | Mô tả | Request | Response | Lỗi | Idempotency | Bên gọi |
 |---|---|---|---|---|---|---|---|---|---|
 | `GET` | `/api/v1/books` | Công khai | UC07 | Tìm, lọc, sắp xếp sách đang bán (≤ 50/trang) | q, category, publisher, price_min, price_max, in_stock, featured, sort, page, size | 200 {items[], page, total} | 422 | — | Trình duyệt |
 | `GET` | `/api/v1/books/home` | Công khai | UC07 | Sách mới, nổi bật, bán chạy (SHOULD) | — | 200 {new[], featured[], bestsellers[]} | — | — | Trình duyệt |
 | `GET` | `/api/v1/books/{book_ref}` | Công khai | UC07 | Chi tiết sách theo slug hoặc id (cả sách ngừng bán, có nhãn) | — | 200 {book, authors[], translators[], rating_avg, rating_count, available} | 404 | — | Trình duyệt |
-| `GET` | `/api/v1/books/{book_id}/reviews` | Công khai | UC07 | Đánh giá đang hiển thị (chỉ dữ liệu công khai) | page | 200 {items[]} | — | — | Trình duyệt |
+| `GET` | `/api/v1/books/{book_id}/reviews` | Công khai | UC07 | Đánh giá đang hiển thị (BR-REV-04) | page | 200 {items[{reviewer_display_name, rating, comment, created_at, edited_at, verified_purchase}], page, has_more} | 404 BOOK_NOT_FOUND | — | Trình duyệt |
 | `GET` | `/api/v1/categories` | Công khai | UC07 | Danh sách thể loại | — | 200 | — | — | Trình duyệt |
 | `GET` | `/api/v1/publishers` | Công khai | UC07 | Danh sách NXB | — | 200 | — | — | Trình duyệt |
 | `POST` | `/api/v1/books/{book_id}/reviews` | Khách hàng (JWT) | UC15 | Viết đánh giá (đã xác minh email, đã nhận sách) | rating, comment | 201 | 403 REVIEW_NOT_ELIGIBLE \| EMAIL_NOT_VERIFIED, 409 REVIEW_EXISTS, 503 ORDER_UNAVAILABLE | — | Trình duyệt |
+| `GET` | `/api/v1/books/{book_id}/reviews/me` | Khách hàng (JWT) | UC15 | Đọc đánh giá hiện tại của mình, gồm đánh giá bị ẩn | — | 200 {review: {id, rating, comment, status, created_at, edited_at} hoặc null} | 401, 403 | — | Trình duyệt |
 | `PUT` | `/api/v1/reviews/{review_id}` | Khách hàng (JWT) | UC15 | Sửa đánh giá của mình | rating, comment | 200 | 403, 404 | — | Trình duyệt |
 | `DELETE` | `/api/v1/reviews/{review_id}` | Khách hàng (JWT) | UC15 | Xóa mềm đánh giá đang hiển thị | — | 204 | 409 REVIEW_HIDDEN, 403, 404 | — | Trình duyệt |
 | `GET` | `/api/v1/admin/books` | Admin (JWT, role admin) | UC17 | Danh sách sách (cả ngừng bán) | — | 200 | — | — | Trình duyệt |
@@ -80,9 +81,10 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 | `POST` | `/api/v1/admin/inventory/stocktakes` | Admin (JWT, role admin) | UC19 | Kiểm kê: số đếm thực tế | book_id, counted_on_hand, note | 201 | 422 BELOW_HELD | — | Trình duyệt |
 | `GET` | `/api/v1/admin/inventory/low-stock` | Admin (JWT, role admin) | UC19 | Cảnh báo sắp hết/hết hàng (SHOULD) | — | 200 | — | — | Trình duyệt |
 | `GET` | `/api/v1/admin/inventory/movements` | Admin (JWT, role admin) | UC19 | Sổ biến động theo sách | book_id, page | 200 | — | — | Trình duyệt |
-| `GET` | `/api/v1/admin/reviews` | Admin (JWT, role admin) | UC20 | Danh sách đánh giá để kiểm duyệt | book_id, rating, status | 200 | — | — | Trình duyệt |
-| `POST` | `/api/v1/admin/reviews/{review_id}/hide` | Admin (JWT, role admin) | UC20 | Ẩn đánh giá (bắt buộc lý do) | reason | 200 | 422 | — | Trình duyệt |
-| `POST` | `/api/v1/admin/reviews/{review_id}/unhide` | Admin (JWT, role admin) | UC20 | Hiện lại đánh giá | — | 200 | — | — | Trình duyệt |
+| `GET` | `/api/v1/admin/reviews` | Admin (JWT, role admin) | UC20 | Danh sách đánh giá để kiểm duyệt | book_id, rating, status, page | 200 {items[], page, has_more} | — | — | Trình duyệt |
+| `GET` | `/api/v1/admin/reviews/{review_id}/moderations` | Admin (JWT, role admin) | UC20 | Lịch sử kiểm duyệt | — | 200 {items[{action, reason, admin_id, created_at}]} | 404 REVIEW_NOT_FOUND | — | Trình duyệt |
+| `POST` | `/api/v1/admin/reviews/{review_id}/hide` | Admin (JWT, role admin) | UC20 | Ẩn đánh giá (bắt buộc lý do) | reason | 200 | 404, 409 INVALID_REVIEW_STATE, 422 | — | Trình duyệt |
+| `POST` | `/api/v1/admin/reviews/{review_id}/unhide` | Admin (JWT, role admin) | UC20 | Hiện lại đánh giá | reason? | 200 | 404, 409 INVALID_REVIEW_STATE, 422 | — | Trình duyệt |
 | `GET` | `/api/v1/admin/catalog/summary` | Admin (JWT, role admin) | UC28 | Số liệu tồn kho cho dashboard | — | 200 | — | — | Trình duyệt |
 | `POST` | `/internal/books/lookup` | Nội bộ (token nội bộ) | UC09, UC10, UC16 | Tra giá, trạng thái, tồn của nhiều sách | book_ids[] | 200 {books[{id, title, isbn13, sale_price, is_active, available, cover_url, authors}]} | — | Chỉ đọc | Order |
 | `POST` | `/internal/reservations` | Nội bộ (token nội bộ) | UC10 | Giữ kho theo mã đơn (tất cả hoặc không) | order_id, items[{book_id, quantity}] | 201 {items[{book_id, quantity, unit_price}]} \| 200 (đã giữ, cùng nội dung) | 409 INSUFFICIENT_STOCK \| RESERVATION_CLOSED \| RESERVATION_MISMATCH | order_id (PK phiếu) + hash nội dung | Order (Saga) |

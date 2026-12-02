@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"
     internal_service_token: str = Field(min_length=32)
+    order_service_url: str = "http://order-service:8003"
 
 
 @lru_cache

@@ -42,18 +42,6 @@ async def book_detail(book_ref: str, db: AsyncSession = Depends(get_db)) -> dict
     return detail_view(row)
 
 
-@router.get("/books/{book_id}/reviews")
-async def book_reviews(book_id: str, page: int = Query(default=1, ge=1), db: AsyncSession = Depends(get_db)) -> dict:
-    """Public fields only. Writing/moderating reviews is P6-07."""
-    row = await get_book_row(db, book_id)
-    if row is None:
-        raise ApiError(404, "BOOK_NOT_FOUND", "Sách không tồn tại")
-    rows = (await db.execute(text("""SELECT id, reviewer_display_name, rating, comment, created_at, edited_at FROM reviews
-                                       WHERE book_id = :b AND status = 'VISIBLE' ORDER BY created_at DESC LIMIT 20 OFFSET :off"""),
-                             {"b": row["id"], "off": (page - 1) * 20})).mappings().all()
-    return {"items": [{**dict(r), "id": str(r["id"])} for r in rows], "page": page}
-
-
 @router.get("/categories")
 async def categories(db: AsyncSession = Depends(get_db)) -> list[dict]:
     rows = (await db.execute(text("""SELECT c.id, c.name, c.slug, c.description,

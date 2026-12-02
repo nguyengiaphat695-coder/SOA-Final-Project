@@ -1,4 +1,5 @@
 import { apiFetch, isAdmin, requireAuth, sessionReady } from "./api.js";
+import { bindAdminReviews } from "./reviews.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -697,11 +698,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   document.getElementById("admin-panel").classList.remove("hidden");
+  const loadReviews = bindAdminReviews();
 
   document.querySelectorAll(".admin-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       switchAdminTab(btn.dataset.adminTab);
       if (btn.dataset.adminTab === "payments") loadFulfillmentPayments();
+      if (btn.dataset.adminTab === "reviews") loadReviews();
     });
   });
 

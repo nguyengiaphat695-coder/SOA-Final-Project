@@ -196,7 +196,9 @@ Bằng chứng và quyết định của Architect ngày 02/12/2026 thuộc [bá
 | Việc làm (MUST) | 1. Viết/sửa/xóa mềm đánh giá, quyền qua S6 (Order ngừng → `503`) (UC15). 2. Admin ẩn (bắt buộc lý do)/hiện lại (UC20). 3. Điểm trung bình, chỉ dữ liệu công khai |
 | AC | AC-REV-01 … 07 |
 | Test hồi quy | Khách chưa nhận hàng → `403`; đánh giá đang ẩn không xóa/viết mới được |
-| Tiêu chí thoát | Bộ tích lũy qua |
+| Tiêu chí thoát | AC-REV-01…07 và hồi quy trực tiếp qua. Full regression liên phase ở P6-10 |
+
+[Báo cáo kiểm chứng P6-07](P6_07_VERIFICATION_REPORT.md) ghi bằng chứng QA và các điều kiện còn mở.
 
 ### P6-08. Frontend và Admin
 

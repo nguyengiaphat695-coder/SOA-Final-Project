@@ -1,4 +1,5 @@
 import { apiFetch, getToken, sessionReady } from "./api.js";
+import { initBookReviews } from "./reviews.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -237,6 +238,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     const book = normalizeBook(await apiFetch(`/api/v1/books/${encodeURIComponent(bookId)}`));
     renderBookDetail(book);
+    initBookReviews(book);
   } catch (err) {
     loadingEl.classList.add("hidden");
     errorEl.classList.remove("hidden");

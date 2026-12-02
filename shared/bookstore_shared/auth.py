@@ -18,6 +18,8 @@ class Principal:
     user_id: uuid.UUID
     role: str
     email: str = ""
+    email_verified: bool = False
+    display_name: str = ""
 
     @property
     def is_admin(self) -> bool:
@@ -32,7 +34,8 @@ def decode_access_token(token: str | None, secret: str, algorithm: str = "HS256"
         role = str(payload.get("role", ""))
         if role not in ROLES:
             raise ValueError("unknown role")
-        return Principal(uuid.UUID(str(payload["sub"])), role, str(payload.get("email", "")))
+        return Principal(uuid.UUID(str(payload["sub"])), role, str(payload.get("email", "")),
+                         payload.get("email_verified") is True, str(payload.get("name") or ""))
     except ApiError:
         raise
     except Exception:

@@ -9,10 +9,17 @@ from bookstore_shared.internal_auth import require_internal_caller
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def require_admin(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> Principal:
+def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> Principal:
     s = get_settings()
-    principal = decode_access_token(credentials.credentials if credentials else None, s.jwt_secret_key, s.jwt_algorithm)
+    return decode_access_token(credentials.credentials if credentials else None, s.jwt_secret_key, s.jwt_algorithm)
+
+
+def require_admin(principal: Principal = Depends(current_user)) -> Principal:
     return require_role(principal, "admin")
+
+
+def require_customer(principal: Principal = Depends(current_user)) -> Principal:
+    return require_role(principal, "customer")
 
 
 def internal_caller(*allowed: str):
