@@ -1,5 +1,5 @@
 import { apiFetch, getToken, sessionReady } from "./api.js";
-import { initBookReviews } from "./reviews.js";
+import { initBookReviews } from "./reviews.js?v=order-review-1";
 import {
   bindFallbackImages,
   escapeHtml,

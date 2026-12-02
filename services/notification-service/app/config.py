@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_from_name: str = "BookStore3P"
     smtp_timeout_s: float = 15.0
-    # Demo guard (O-04): when set, only these recipients are mailed; others are SKIPPED (RECIPIENT_NOT_ALLOWED).
-    # Gmail requires concrete team mailboxes. Other configurations retain domain entries and the Mailpit default.
+    # Gmail defaults to concrete team mailboxes. The public Gmail demo explicitly opts in.
     smtp_allowed_recipients: str = ""
+    smtp_allow_public_recipients: bool = False
 
     # BR-NTF-07: delays after attempts 1..5 (1, 5, 15, 30, 60 minutes); attempt 6 failing -> FAILED.
     notify_retry_schedule_s: str = "60,300,900,1800,3600"
@@ -49,11 +49,15 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_gmail(self) -> "Settings":
         if self.smtp_host.strip().rstrip(".").lower() != "smtp.gmail.com":
+            if self.smtp_allow_public_recipients:
+                raise ValueError("SMTP_ALLOW_PUBLIC_RECIPIENTS requires Gmail SMTP")
             return self
         if self.smtp_port != 587 or not self.smtp_starttls or not all((self.smtp_username, self.smtp_password, self.smtp_from)):
             raise ValueError("Gmail requires port 587, STARTTLS and complete SMTP sender settings")
         entries = self.allowed_recipients
-        if not entries or not all(MAILBOX.fullmatch(entry) for entry in entries) or SEED_RECIPIENTS.intersection(entries):
+        if ((not entries and not self.smtp_allow_public_recipients)
+                or not all(MAILBOX.fullmatch(entry) for entry in entries)
+                or SEED_RECIPIENTS.intersection(entries)):
             raise ValueError("Gmail requires SMTP_ALLOWED_RECIPIENTS with exact team mailboxes and no seed addresses")
         return self
 
@@ -70,10 +74,12 @@ class Settings(BaseSettings):
         return [entry.strip().lower() for entry in self.smtp_allowed_recipients.split(",") if entry.strip()]
 
     def recipient_allowed(self, email: str | None) -> bool:
+        addr = (email or "").strip().lower()
+        if self.smtp_allow_public_recipients:
+            return bool(addr) and addr not in SEED_RECIPIENTS
         entries = self.allowed_recipients
         if not entries:
             return True
-        addr = (email or "").strip().lower()
         return any(addr == e or (e.startswith("@") and addr.endswith(e)) for e in entries)
 
 

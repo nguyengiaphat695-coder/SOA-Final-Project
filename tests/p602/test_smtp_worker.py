@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "services" / "notification-service"))
 
 from app.config import Settings          # noqa: E402  (notification-service package)
 from app.templates import message_id      # noqa: E402
-from app.worker import SmtpWorker, TemporaryError, _smtp_send  # noqa: E402
+from app.worker import Claimed, SmtpWorker, TemporaryError, _smtp_send  # noqa: E402
 
 LINK = "http://localhost:8080/verify-email.html#token=" + "S" * 43
 FROM = "no-reply@bookstore3p.test"
@@ -138,6 +138,41 @@ GMAIL_TEST_SETTINGS = dict(smtp_host="SMTP.GMAIL.COM.", smtp_port=587, smtp_star
 def test_gmail_requires_exact_team_allowlist_and_starttls(override, error):
     with pytest.raises(ValidationError, match=error):
         settings("postgresql://x/y", **(GMAIL_TEST_SETTINGS | override))
+
+
+@pytest.mark.parametrize("override, error", [
+    ({"smtp_host": "mailpit"}, "requires Gmail SMTP"),
+    ({"smtp_starttls": False}, "STARTTLS"),
+    ({"smtp_allowed_recipients": "@example.test"}, "exact team mailboxes"),
+])
+def test_public_gmail_keeps_profile_validation(override, error):
+    with pytest.raises(ValidationError, match=error):
+        settings("postgresql://x/y", **(GMAIL_TEST_SETTINGS | {"smtp_allow_public_recipients": True} | override))
+
+
+@pytest.mark.parametrize("allowlist", ["", "team@example.test"])
+def test_public_gmail_delivers_new_recipient_and_blocks_seed(allowlist, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    worker = SmtpWorker(None, settings("postgresql://x/y", **(GMAIL_TEST_SETTINGS | {
+        "smtp_allow_public_recipients": True, "smtp_allowed_recipients": allowlist,
+    })))
+    finalize = AsyncMock(return_value=True)
+    sender = Mock()
+    monkeypatch.setattr(worker, "_exec", finalize)
+    monkeypatch.setattr("app.worker._smtp_send", sender)
+
+    def deliver(recipient):
+        item = Claimed(uuid.uuid4(), f"EMAIL_VERIFICATION:{uuid.uuid4()}", "EMAIL_VERIFICATION",
+                       recipient, None, {}, LINK, 1)
+        return asyncio.run(worker.process(item))
+
+    assert deliver("new+customer@example.test") == "sent"
+    assert sender.call_args.args[1]["To"] == "new+customer@example.test"
+    assert deliver("khachhang@bookstore3p.vn") == "skipped"
+    assert deliver("admin@bookstore3p.vn") == "skipped"
+    sender.assert_called_once()
+    assert finalize.call_args.args[1]["err"] == "RECIPIENT_NOT_ALLOWED"
 
 
 def test_gmail_rejects_unverified_certificate_before_authentication(monkeypatch):

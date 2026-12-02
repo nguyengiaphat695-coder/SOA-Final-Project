@@ -31,9 +31,12 @@
         <section class="bg-white rounded-2xl p-5 sm:p-6 border border-gray-200 shadow-sm space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
             <h2 class="text-base font-extrabold text-gray-900">1. Địa chỉ giao hàng</h2>
-            <a href="/account.html" class="text-xs font-bold text-[#C92127] hover:underline">+ Thêm / sửa địa chỉ trong sổ địa chỉ</a>
+            <div class="flex items-center gap-3 text-xs font-bold text-[#C92127]">
+              <button id="btn-checkout-add-address" type="button" class="hover:underline">+ Thêm địa chỉ</button>
+              <a href="/account.html" class="hover:underline">Sổ địa chỉ</a>
+            </div>
           </div>
-          <p class="text-xs text-gray-500">Đơn hàng chỉ dùng địa chỉ trong sổ địa chỉ của bạn (2 cấp: tỉnh/thành – phường/xã).</p>
+          <p class="text-xs text-gray-500">Địa chỉ thêm tại đây được lưu vào sổ địa chỉ của bạn.</p>
           <div id="saved-addresses" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
         </section>
 
@@ -90,6 +93,6 @@
 
 
   <div id="app-footer"></div>
-  <script type="module" src="/js/checkout.js"></script>
+  <script type="module" src="/js/checkout.js?v=address-init-2"></script>
 </body>
 </html>

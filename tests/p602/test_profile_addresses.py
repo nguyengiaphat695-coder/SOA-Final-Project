@@ -60,6 +60,47 @@ def test_address_limit_ten(gw, register):
     assert r.status_code == 409 and r.json()["error"]["code"] == "ADDRESS_LIMIT"
 
 
+def test_address_pair_validation_and_current_administrative_names(gw, register):
+    h = register().headers()
+    path = "/api/v1/users/me/addresses"
+    for bad in (addr(province="Hà Nội"), addr(ward="Phường không tồn tại"),
+                addr(province="Đồng Nai", ward="Xã Long Thành")):
+        result = gw.post(path, headers=h, json=bad)
+        assert result.status_code == 422 and result.json()["error"]["code"] == "ADDRESS_UNIT_MISMATCH"
+    published = [
+        ("Tỉnh Đồng Nai", "Phường Long Thành", "Thành phố Đồng Nai"),
+        ("Bắc Ninh", "Phường Bố Hạ", "Thành phố Bắc Ninh"),
+        ("Quảng Ninh", "Đặc khu Cô Tô", "Thành phố Quảng Ninh"),
+    ]
+    for province, ward, canonical_province in published:
+        response = gw.post(path, headers=h, json=addr(province=province, ward=ward))
+        assert response.status_code == 201
+        before = response.json()
+        assert (before["province"], before["ward"]) == (canonical_province, ward)
+        invalid = gw.put(f"{path}/{before['id']}", headers=h, json=addr(province=province))
+        assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "ADDRESS_UNIT_MISMATCH"
+        assert before in gw.get(path, headers=h).json()
+
+
+def test_saved_legacy_address_keeps_labels_and_allows_contact_update(gw, register, auth_db, auth_internal, internal_token):
+    owner = register()
+    headers = owner.headers()
+    path = "/api/v1/users/me/addresses"
+    saved = gw.post(path, headers=headers, json=addr()).json()
+    auth_db.run("UPDATE addresses SET province = 'Thành phố Hà Nội', ward = 'Phường Dịch Vọng', "
+                "legacy_district = 'Quận Cầu Giấy' WHERE id = %(id)s", {"id": saved["id"]})
+    previous = gw.get(path, headers=headers).json()[0]
+    payload = addr(province=previous["province"], ward=previous["ward"], recipient_phone="0988776656")
+    url = f"{path}/{saved['id']}"
+    assert gw.put(url, headers=headers, json={**payload, "street_address": "10 Xuân Thuỷ"}).status_code == 422
+    updated = gw.put(url, headers=headers, json=payload)
+    assert updated.status_code == 200
+    snapshot = s9(auth_internal, internal_token, owner.user_id, saved["id"]).json()["address"]
+    assert snapshot["recipient_phone"] == "0988776656"
+    assert (snapshot["province"], snapshot["ward"], snapshot["legacy_district"]) == (
+        "Thành phố Hà Nội", "Phường Dịch Vọng", "Quận Cầu Giấy")
+
+
 def test_other_users_address_is_not_found(gw, register):
     """INV-A-02: another customer's address answers 404 on every operation and stays unchanged."""
     owner, other = register(), register()

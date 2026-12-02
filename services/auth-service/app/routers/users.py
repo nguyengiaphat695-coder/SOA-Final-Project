@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.schemas import AddressBody, AddressView, UpdateProfileBody, UserView
 from app.security import UserRow, get_current_user, load_user
+from bookstore_shared.administrative_units import canonical_pair
 from bookstore_shared.errors import ApiError
 
 router = APIRouter(prefix="/api/v1/users", tags=["Users"])
@@ -63,8 +64,16 @@ async def list_addresses(current: UserRow = Depends(get_current_user), db: Async
     return [address_view(r) for r in rows]
 
 
+def address_units(body: AddressBody) -> tuple[str, str]:
+    units = canonical_pair(body.province, body.ward)
+    if units is None:
+        raise ApiError(422, "ADDRESS_UNIT_MISMATCH", "Hãy chọn phường, xã hoặc đặc khu thuộc tỉnh/thành phố đã chọn")
+    return units
+
+
 @router.post("/me/addresses", response_model=AddressView, status_code=status.HTTP_201_CREATED)
 async def create_address(body: AddressBody, current: UserRow = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+    province, ward = address_units(body)
     async with db.begin():
         await load_user(db, current.id, lock=True)
         count, has_default = (await db.execute(text("SELECT count(*), bool_or(is_default) FROM addresses WHERE user_id = :u"),
@@ -78,8 +87,8 @@ async def create_address(body: AddressBody, current: UserRow = Depends(get_curre
             INSERT INTO addresses (user_id, recipient_name, recipient_phone, province, ward, street_address, is_default,
                                    created_at, updated_at)
             VALUES (:u, :n, :ph, :pr, :w, :s, :d, clock_timestamp(), clock_timestamp()) RETURNING {ADDRESS_COLUMNS}"""),
-            {"u": str(current.id), "n": body.recipient_name.strip(), "ph": body.recipient_phone, "pr": body.province,
-             "w": body.ward.strip(), "s": body.street_address.strip(), "d": make_default})).one()
+            {"u": str(current.id), "n": body.recipient_name.strip(), "ph": body.recipient_phone, "pr": province,
+             "w": ward, "s": body.street_address.strip(), "d": make_default})).one()
     return address_view(row)
 
 
@@ -90,6 +99,12 @@ async def update_address(address_id: str, body: AddressBody, current: UserRow = 
     async with db.begin():
         await load_user(db, current.id, lock=True)
         existing = await _get_address(db, current.id, address_id)
+        street = body.street_address.strip()
+        # Allow contact and default updates on an existing location without rewriting its legacy labels.
+        if (body.province, body.ward, street) == (existing[3], existing[4], existing[5].strip()):
+            province, ward, street = existing[3:6]
+        else:
+            province, ward = address_units(body)
         # The default can be moved to this address, never removed from it (exactly one default while any exists).
         make_default = existing[7] or body.is_default
         if make_default and not existing[7]:
@@ -99,7 +114,7 @@ async def update_address(address_id: str, body: AddressBody, current: UserRow = 
                                  is_default = :d, updated_at = clock_timestamp()
              WHERE id = :a AND user_id = :u RETURNING {ADDRESS_COLUMNS}"""),
             {"a": str(address_id), "u": str(current.id), "n": body.recipient_name.strip(), "ph": body.recipient_phone,
-             "pr": body.province, "w": body.ward.strip(), "s": body.street_address.strip(), "d": make_default})).one()
+             "pr": province, "w": ward, "s": street, "d": make_default})).one()
     return address_view(row)
 
 

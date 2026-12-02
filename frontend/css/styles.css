@@ -150,6 +150,7 @@ button:disabled { opacity: .58; }
   .store-header-links > div { gap: .5rem; }
 }
 dialog::backdrop { background: rgba(23, 32, 28, .48); }
+#addr-modal { margin: auto; width: calc(100% - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
 label:focus-within { outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

@@ -1,4 +1,5 @@
-import { apiFetch, generateIdempotencyKey, requireAuth, sessionReady } from "./api.js";
+import { apiFetch, generateIdempotencyKey, getUser, requireAuth, sessionReady } from "./api.js";
+import { createAddressForm } from "./address-form.js?v=address-init-2";
 import { bindFallbackImages, escapeHtml, FALLBACK_COVER, formatVnd, initLayout, refreshCartBadge, showToast } from "./ui.js";
 
 // The server is the only source of prices, discount and fee (BR-PRC-01). The page shows the preview and sends back
@@ -14,8 +15,7 @@ let appliedVoucher = null;
 function renderAddresses() {
   const box = document.getElementById("saved-addresses");
   if (!addresses.length) {
-    box.innerHTML = `<div class="md:col-span-2 text-sm text-gray-600 p-4 border border-dashed rounded-xl">Bạn chưa có địa chỉ giao hàng.
-      <a href="/account.html" class="font-bold text-[#C92127] hover:underline">Thêm địa chỉ</a> rồi quay lại trang này.</div>`;
+    box.innerHTML = `<div class="md:col-span-2 text-sm text-gray-600 p-4 border border-dashed rounded-xl">Bạn chưa có địa chỉ giao hàng. Hãy thêm địa chỉ để tính phí vận chuyển.</div>`;
     return;
   }
   box.innerHTML = addresses
@@ -185,6 +185,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
   if (!requireAuth(true)) return;
+  const openAddressForm = createAddressForm(async (address) => {
+    addresses = [address, ...addresses.map((saved) => address.is_default ? { ...saved, is_default: false } : saved)];
+    selectedAddressId = address.id;
+    renderAddresses();
+    await loadPreview();
+  });
+  document.getElementById("btn-checkout-add-address").addEventListener("click", () => {
+    const user = getUser();
+    openAddressForm(null, { name: user?.full_name, phone: user?.phone, isDefault: addresses.length === 0 });
+  });
   try {
     addresses = await apiFetch("/api/v1/users/me/addresses");
   } catch (err) {

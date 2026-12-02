@@ -1,6 +1,6 @@
 # BookStore3P — Tiến độ dự án
 
-> Cập nhật lần cuối 03/12/2026 theo quyết định nghiệm thu P6-10 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
+> Cập nhật lần cuối 03/12/2026 khi chủ dự án duyệt đóng Phase 07. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
 
 ## 1. Trạng thái các phase
 
@@ -14,6 +14,7 @@
 | 05 | Kiến trúc Microservices, API (`MICROSERVICES_ARCHITECTURE.md`, `API_SPECIFICATION.md`) | **PASS ở mức thiết kế** | 01/12/2026 |
 | Gate | Design Review Gate (`DESIGN_REVIEW_GATE.md`) | **PASS để bắt đầu P6-00** | 01/12/2026 |
 | 06 | Triển khai theo giai đoạn P6-00 … P6-10 | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** theo quyết định nghiệm thu P6-10 của Architect. Lịch sử từng giai đoạn ở mục 4. | 03/12/2026 |
+| 07 | Triển khai demo chính thức | **CONDITIONAL PASS — READY FOR ACADEMIC DEMONSTRATION**. Chủ dự án đã duyệt đóng Phase 07. Hai đơn VNPay Sandbox đã đối chiếu IPN/Payment/Order/Shipping/Outbox/Notification. Hoàn mô phỏng 81.000 đ, Operator xác nhận nhận Gmail và truy cập bằng điện thoại. Gmail ngoài allowlist cũ và toàn phạm vi AC-NTF-08 còn mở. [Báo cáo triển khai](PHASE_07_DEPLOYMENT_REPORT.md) | 03/12/2026 |
 
 ## 2. Baseline thiết kế đã đóng băng
 
@@ -27,7 +28,7 @@ P6-10 xác minh **108 endpoint thiết kế**, **107 API triển khai**, UC16 **
 
 ## 3. Chưa kiểm chứng (NOT VERIFIED)
 
-V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằng chứng thật từ P6-05. QueryDR V05/V06/V11 **BLOCKED**. V04/V07/V08/V09, phạm vi E-28 và kiểm thiết bị khác còn **NOT VERIFIED**. **AC-MIG-01 NOT PASSED**. P6-10 đã xuất lại và kiểm bố cục 24 PNG và 3 PDF sơ đồ. [Ma trận nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md) · [Kiểm chứng tích hợp P6-10](P6_10_VERIFICATION_REPORT.md)
+V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằng chứng thật từ P6-05. Phase 07 có thêm hai đơn thực tế trên bản demo cuối và xác nhận Operator về truy cập bằng điện thoại. QueryDR V05/V06/V11 **BLOCKED**. V04/V07/V08/V09 và E-28 toàn phạm vi provider còn **NOT VERIFIED**. AC-NTF-08 **PARTIAL**, chưa có xác minh Gmail ngoài allowlist cũ và đầy đủ luồng đặt lại mật khẩu qua tunnel. **AC-MIG-01 NOT PASSED**. P6-10 đã xuất lại và kiểm bố cục 24 PNG và 3 PDF sơ đồ. [Ma trận nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md) · [Kiểm chứng tích hợp P6-10](P6_10_VERIFICATION_REPORT.md) · [Phase 07](PHASE_07_DEPLOYMENT_REPORT.md)
 
 ## 4. Phase 06
 
@@ -52,7 +53,7 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-03: migration legacy **PARTIAL** | Đối chiếu ISBN, dữ liệu đơn và biến động tồn trước khi nâng cấp bản sao. |
 | P6-04: Payment/Shipping và các AC phụ thuộc | Kiểm consumer Payment và Shipping theo P6-05/06. P6-10 nghiệm thu FIFO toàn aggregate trên môi trường tích hợp. |
 | P6-10 nghiệm thu tích hợp | Đã tắt ngoại lệ D-47, bật đủ bốn consumer và kiểm FIFO theo toàn aggregate. Theo dõi timeout Catalog summary khi service dừng. |
-| Điều kiện chuyển sang Phase 07 | Kiểm VNPay Sandbox và Gmail thật trên phiên bản cuối, xác minh chặn Swagger/OpenAPI qua tunnel công khai và kiểm thiết bị khác. Phase 07 chưa bắt đầu. |
+| Điều kiện chuyển sang Phase 07 | Đã đối chiếu Swagger/OpenAPI qua tunnel, hai đơn VNPay Sandbox, Gmail của luồng hoàn mô phỏng và truy cập điện thoại ở Phase 07. Gmail ngoài allowlist cũ và AC-NTF-08 đầy đủ còn mở. |
 | P6-10: thời điểm tính bán chạy | BR-SRC-06 và BR-INV-16 thống nhất tại thời điểm `DELIVERED`, Catalog xét reservation `CONSUMED` và cửa sổ 30 ngày. Ca kiểm cửa sổ và thứ hạng đã PASS. |
 | P6-05: QueryDR và legacy | O-06 và AC-RCN-05 còn mở. Xác nhận endpoint, quyền merchant, IP máy chủ và phản hồi có chữ ký, đủ binding trước khi xét bật trust. AC-MIG-01 NOT PASSED, gồm hai COD PAID thiếu bằng chứng Shipping. Giữ việc đối soát trên bản sao đã duyệt. |
 

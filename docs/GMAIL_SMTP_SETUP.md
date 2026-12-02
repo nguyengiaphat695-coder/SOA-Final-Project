@@ -9,9 +9,17 @@ Tài liệu này do nhóm phát triển viết và đối chiếu với `docker-
 **Kết quả chạy thật (human operator, 01/12/2026, stack `bs3p-demo`, localhost):** G-01, G-03, G-04a, G-04b, G-05 PASS; G-02/G-02b
 PASS với hai sai khác so với bảng mục 4: dùng **quên mật khẩu** thay cho đăng ký tài khoản thứ hai, và lỗi quan sát được là
 `SMTPServerDisconnected`, không phải `SMTP 535`. Chi tiết và phạm vi bằng chứng: [`PROGRESS.md`](PROGRESS.md) mục 5. Phần công khai
-(ngrok, thiết bị khác) vẫn thuộc P6-10.
+(ngrok, thiết bị khác) được theo dõi riêng trong báo cáo Phase 07.
 
-## 0. Năm điều không làm
+## Phase 07 — Gmail cho khách đăng ký công khai
+
+Trong cấu hình demo riêng, đặt `SMTP_ALLOW_PUBLIC_RECIPIENTS=true` để gửi tới địa chỉ email hợp lệ của khách qua luồng ứng dụng. Có thể giữ danh sách cũ trong file env để quay lại chế độ giới hạn bằng `SMTP_ALLOW_PUBLIC_RECIPIENTS=false`. Chế độ mặc định tiếp tục bắt buộc allowlist cụ thể khi dùng Gmail. QA dùng Mailpit với cờ `false` và vẫn có thể cấu hình allowlist khi cần.
+
+Gmail vẫn yêu cầu cổng 587, STARTTLS, kiểm chứng chỉ TLS và cấu hình sender đầy đủ. Hai địa chỉ seed vẫn bị chặn ngay cả ở chế độ công khai. Cổng ngrok phải trỏ tới Gateway lọc 19782. Cổng này giới hạn chung đăng ký 2 yêu cầu/phút, burst 4. Quên mật khẩu và gửi lại xác minh dùng chung giới hạn 6 yêu cầu/phút, burst 6. Mỗi tài khoản vẫn có giới hạn gửi lại 1 lần/60 giây và 5 lần/24 giờ. Quên mật khẩu vẫn có tối đa 3 token/giờ mỗi khách và trả cùng thông báo khi không tạo token. [Báo cáo Phase 07](PHASE_07_DEPLOYMENT_REPORT.md)
+
+Sau khi sửa file env của demo, chỉ cập nhật Notification bằng `docker compose --env-file .env.phase07.demo -p bs3p-phase07-demo -f docker-compose.yml -f compose.demo.yml up -d --no-deps --build --wait notification-service`. Kiểm Gmail thật bằng một hộp thư mới do người vận hành kiểm soát. Giữ địa chỉ, liên kết xác minh và mã token ngoài evidence.
+
+## 0. Ràng buộc của profile lịch sử và QA
 
 1. Không dán App Password vào chat, issue, báo cáo, ảnh chụp màn hình hay commit.
 2. Không bật Gmail thật trên stack test (Mailpit, `--profile test`, file env của bộ test, cờ lỗi giả lập).
@@ -25,7 +33,7 @@ PASS với hai sai khác so với bảng mục 4: dùng **quên mật khẩu** t
 |---|---|
 | `SMTP_*` chỉ khai báo trong service `notification-service` | Đúng BR-NTF-11: không service nào khác nhận SMTP credentials |
 | `SMTP_HOST` rỗng thì thư được ghi là `SKIPPED` (BR-NTF-08) | Thiếu cấu hình không làm hỏng đăng ký hay đặt hàng |
-| `SMTP_ALLOWED_RECIPIENTS` | Với Gmail, bắt buộc có danh sách địa chỉ cụ thể của nhóm, loại địa chỉ seed và mẫu theo tên miền. Ngoài danh sách, thư là `SKIPPED` với `RECIPIENT_NOT_ALLOWED` |
+| `SMTP_ALLOWED_RECIPIENTS` | Gmail mặc định yêu cầu địa chỉ cụ thể và loại địa chỉ seed. Với `SMTP_ALLOW_PUBLIC_RECIPIENTS=false`, thư ngoài danh sách là `SKIPPED` với `RECIPIENT_NOT_ALLOWED`. |
 | `container_name: bookstore-*` cố định | Container đã `stop` vẫn giữ tên. Dùng `down` đúng project và cấu hình cũ để giải phóng tên, giữ volume |
 | `SMTP_STARTTLS=true` với Gmail | Notification yêu cầu cổng `587`, tạo TLS context xác minh chứng chỉ và hostname, rồi mới đăng nhập. Lỗi xác minh TLS chặn gửi thư |
 | Volume `postgres_data` mang tiền tố tên project | `-p bs3p-demo` có volume riêng `bs3p-demo_postgres_data`, database mới, migrate và seed từ đầu |
@@ -63,7 +71,7 @@ sẽ chạy lên volume gốc. Bước này đã được thay bằng mục 3.
    SMTP_ALLOWED_RECIPIENTS=<hộp thư nhóm 1>,<hộp thư nhóm 2>
    ```
 
-   `SMTP_ALLOWED_RECIPIENTS` bắt buộc có ít nhất một hộp thư cụ thể do nhóm kiểm soát. Service từ chối cấu hình rỗng, mẫu `@tenmien` và địa chỉ seed.
+   Trong profile giới hạn người nhận, `SMTP_ALLOWED_RECIPIENTS` cần ít nhất một hộp thư cụ thể do nhóm kiểm soát. Service từ chối danh sách rỗng, mẫu `@tenmien` và địa chỉ seed.
 4. Trong demo P6-04 khi chưa có consumer Payment/Shipping, khai báo rõ `ORDER_OUTBOX_DESTINATIONS=catalog,notification` và `ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS=true` theo D-47. Khi đủ consumer, bật danh sách đầy đủ và tắt opt-in. Các biến test `ORDER_TEST_FAULTS_ENABLED`, `VNPAY_CHECKOUT_ENABLED`, `ORDER_RECOVERY_THRESHOLD_S`, `NOTIFY_RETRY_SCHEDULE_S` và `MAILPIT_UI_PORT` giữ ngoài file demo.
 
 ## 3. Chạy môi trường demo

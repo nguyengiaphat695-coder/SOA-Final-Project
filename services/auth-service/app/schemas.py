@@ -4,7 +4,6 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from bookstore_shared.provinces import canonical
 
 PHONE = re.compile(r"^0[0-9]{9}$")
 
@@ -109,14 +108,6 @@ class AddressBody(BaseModel):
     is_default: bool = False
 
     _phone = field_validator("recipient_phone")(check_phone)
-
-    @field_validator("province")
-    @classmethod
-    def _province(cls, v: str) -> str:
-        c = canonical(v)
-        if c is None:
-            raise ValueError("Tỉnh/thành phải thuộc danh sách 34 đơn vị hành chính hiện hành")
-        return c
 
 
 class AddressView(BaseModel):

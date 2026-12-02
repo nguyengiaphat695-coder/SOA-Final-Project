@@ -76,6 +76,33 @@ def test_legacy_province_is_refused_not_guessed(gw, shopper, make_book, auth_db)
     assert q.status_code == 422 and q.json()["error"]["code"] == "PROVINCE_UNKNOWN"
 
 
+def test_legacy_ward_checkout_snapshot_survives_address_update(gw, shopper, make_book, auth_db, order_db):
+    customer = shopper()
+    add(gw, customer, make_book(stock=5, price=100000)["id"], 1)
+    auth_db.all("UPDATE addresses SET ward = 'Phường Tân Phong' WHERE id = %(id)s RETURNING id",
+                {"id": customer.address_id})
+    ordered, before = place(gw, customer)
+    assert ordered.status_code == 201
+    assert before["shipping_fee"] == 18000 and before["address"]["ward"] == "Phường Tân Phong"
+    saved = gw.put(f"/api/v1/users/me/addresses/{customer.address_id}", headers=customer.headers, json={
+        "recipient_name": "Khách P6-04", "recipient_phone": "0912345678", "province": "Thành phố Hồ Chí Minh",
+        "ward": "Phường Tân Mỹ", "street_address": "19 Nguyễn Hữu Thọ"})
+    assert saved.status_code == 200 and saved.json()["ward"] == "Phường Tân Mỹ"
+    assert order_db.one("SELECT ward, shipping_fee FROM orders WHERE id = %(id)s", {"id": ordered.json()["order_id"]}) == (
+        "Phường Tân Phong", 18000)
+
+
+def test_current_city_names_keep_approved_shipping_zones(gw):
+    for old, new, fee in [("Đồng Nai", "Thành phố Đồng Nai", 28000),
+                          ("Bắc Ninh", "Thành phố Bắc Ninh", 28000),
+                          ("Quảng Ninh", "Thành phố Quảng Ninh", 35000)]:
+        params = {"item_count": 1, "subtotal_after_discount": 100000}
+        previous = gw.get("/api/v1/shipping/quote", params={**params, "province": old})
+        current = gw.get("/api/v1/shipping/quote", params={**params, "province": new})
+        assert previous.status_code == current.status_code == 200
+        assert previous.json() == current.json() and current.json()["fee"] == fee
+
+
 def test_fee_change_and_price_change_reported_together(gw, shopper, make_book, set_price):
     s = shopper()
     book = make_book(stock=5, price=310000)

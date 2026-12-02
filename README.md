@@ -139,14 +139,18 @@ Database mới được seed 26 ấn bản (5 tiếng Việt, 21 ngoại văn). 
 
 ## 5. Hướng dẫn Public Internet với `ngrok` & Kiểm thử VNPay Sandbox
 
-Chuẩn bị profile merchant riêng và lưu cấu hình ngoài Git. Dùng khóa VNPay Sandbox của nhóm, giữ `VNPAY_QUERYDR_TRUSTED=false` và cấu hình `VNPAY_PAYMENT_URL` theo URL PAY được cấp. Chỉ mở đường hầm tới Gateway. Tắt `ngrok` sau khi demo.
+### 5.1. Khởi chạy demo chính thức Phase 07
 
-1. Chuẩn bị ngrok Traffic Policy chặn `/docs` và `/openapi`, gồm các đường dẫn con. Mở đường hầm tới API Gateway (`8080`) kèm policy và tắt inspect. [ngrok Traffic Policy](https://ngrok.com/docs/gateway/traffic-policy/getting-started/agent-endpoints)
-   ```powershell
-   ngrok http http://127.0.0.1:8080 --inspect=false --traffic-policy-file public-traffic-policy.yml
-   ```
-2. Sao chép địa chỉ HTTPS do `ngrok` cấp (ví dụ `https://bookstore3p.ngrok-free.app`) và cập nhật vào `.env`:
+1. Cài Docker Desktop và Compose v2 có hỗ trợ `!reset` và `!override`. Chạy `docker version`, `docker ps` và kiểm đủ RAM, dung lượng đĩa. Giữ một stack demo và dừng QA đang rảnh bằng `docker compose ... stop` với đúng project. Khi Engine không phản hồi, lưu công việc và khởi động lại Docker Desktop thủ công vì thao tác này làm gián đoạn mọi stack. [Tài liệu Compose merge](https://docs.docker.com/reference/compose-file/merge/)
+2. Tạo cấu hình riêng bằng `pwsh -NoProfile -File infra/scripts/generate-env.ps1 -OutputPath .env.phase07.demo`. Script sinh mật khẩu Admin, JWT, token nội bộ và mật khẩu database ngẫu nhiên. Dùng một project và volume mới cho bộ demo 41 sách. Điền các giá trị sau vào tệp riêng.
    ```env
+   GATEWAY_PORT=19780
+   PUBLIC_GATEWAY_PORT=19782
+   PROMETHEUS_PORT=20790
+   GRAFANA_PORT=14700
+   CATALOG_DEMO_PROFILE=true
+   ORDER_OUTBOX_DESTINATIONS=catalog,notification,payment,shipping
+   ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS=false
    PUBLIC_BASE_URL=https://bookstore3p.ngrok-free.app
    VNPAY_RETURN_URL=${PUBLIC_BASE_URL}/payment-result.html
    VNPAY_IPN_URL=${PUBLIC_BASE_URL}/api/v1/payments/vnpay/ipn
@@ -154,8 +158,29 @@ Chuẩn bị profile merchant riêng và lưu cấu hình ngoài Git. Dùng khó
    PAYMENT_EXPIRY_ENABLED=true
    VNPAY_QUERYDR_TRUSTED=false
    ```
-3. Áp dụng cấu hình cho Auth, Order và Payment trong project merchant đã chuẩn bị. Kiểm `PUBLIC_BASE_URL`, Return và IPN cùng origin HTTPS. Từ URL công khai, kiểm Gateway health, Return và xác nhận URL Swagger/OpenAPI bị chặn trước khi thanh toán. Đăng ký URL IPN với VNPay theo thông tin merchant.
-4. Mở storefront qua HTTPS, đặt đơn VNPay và dùng dữ liệu thẻ Sandbox được cấp. Return kiểm chữ ký và đọc kết quả. IPN hợp lệ sẽ ghi nhận thanh toán, sau đó Order xác nhận đơn và gửi sự kiện tạo vận đơn. Kiểm bằng trạng thái Payment, Order và Shipping. Xem [hướng dẫn Gmail SMTP](docs/GMAIL_SMTP_SETUP.md) nếu kiểm thư thật.
+3. Dùng merchant Sandbox, URL PAY và tài khoản Gmail do nhóm vận hành sở hữu. Đăng ký URL IPN đúng domain với VNPay. Gmail dùng `smtp.gmail.com`, cổng `587`, STARTTLS và App Password. Gmail mặc định dùng allowlist địa chỉ cụ thể. Demo công khai có thể đặt `SMTP_ALLOW_PUBLIC_RECIPIENTS=true` khi dùng cổng Gateway 19782 đã bật giới hạn tần suất. Thành viên chỉ demo local có thể đổi `PUBLIC_BASE_URL` thành `http://127.0.0.1:19780`, để trống credentials Gmail/VNPay và tắt `VNPAY_CHECKOUT_ENABLED`. [Hướng dẫn Gmail SMTP](docs/GMAIL_SMTP_SETUP.md)
+4. Build và khởi chạy. Khi dừng, dùng lại cùng bộ tham số. `stop` bảo toàn dữ liệu và lần `up` sau dùng lại volume của project đó.
+
+   ```powershell
+   docker compose --env-file .env.phase07.demo -p bs3p-phase07-demo -f docker-compose.yml -f compose.demo.yml up -d --build --wait
+   docker compose --env-file .env.phase07.demo -p bs3p-phase07-demo -f docker-compose.yml -f compose.demo.yml ps
+   docker compose --env-file .env.phase07.demo -p bs3p-phase07-demo -f docker-compose.yml -f compose.demo.yml stop
+   ```
+
+Website local và Swagger của sáu service dùng `http://127.0.0.1:19780`. Prometheus dùng `http://127.0.0.1:20790/targets` và Grafana dùng `http://127.0.0.1:14700`. Grafana có hai dashboard BookStore3P. PostgreSQL, Mailpit và cổng trực tiếp của service không được publish bởi stack demo.
+
+### 5.2. Mở ngrok và kiểm phiên Sandbox
+
+1. Kiểm `http://127.0.0.1:19782/gateway/health` trả 200. Cùng cổng đó, `/docs/auth`, `/openapi/auth.json`, `/internal/payments`, `/metrics` và `/stub_status` phải trả 403. Swagger local tại cổng 19780 vẫn trả 200. Đường hầm chỉ trỏ tới **19782**, nơi Gateway áp dụng danh sách route được phép.
+2. Mở domain đã cấu hình với VNPay. Tắt inspect của agent và giữ chế độ ghi toàn bộ request tắt trong tài khoản ngrok. [ngrok Agent CLI](https://ngrok.com/docs/gateway/agent/cli)
+
+   ```powershell
+   ngrok http http://127.0.0.1:19782 --url https://bookstore3p.ngrok-free.app --inspect=false
+   ```
+
+3. Kiểm lại health, các URL bị chặn và IPN qua public HTTPS trước khi thanh toán. Mở storefront, đăng ký bằng địa chỉ email hợp lệ trong chế độ demo công khai, xác minh qua link email rồi đăng nhập. Đặt đơn VNPay và dùng dữ liệu thẻ Sandbox do VNPay cung cấp. Return kiểm chữ ký và đọc kết quả. IPN hợp lệ ghi nhận thanh toán để Order xác nhận đơn và gửi lệnh tạo vận đơn. Giữ bằng chứng trạng thái đã ẩn danh. Dừng ngrok bằng `Ctrl+C` sau khi demo.
+
+Kịch bản bảo vệ dùng sổ địa chỉ hai cấp, tìm kiếm Phường/Xã theo Tỉnh/Thành phố, và nút **Đánh giá** trên từng sách trong chi tiết đơn đã giao. Bản demo đã đối chiếu một đơn VNPay Sandbox giao thành công và một đơn VNPay Sandbox hủy, hoàn tiền mô phỏng. Chủ dự án đã duyệt đóng Phase 07 với kết luận **CONDITIONAL PASS — READY FOR ACADEMIC DEMONSTRATION**. QueryDR thật tiếp tục BLOCKED, giữ trust tắt. AC-MIG-01 còn NOT PASSED. [Báo cáo nghiệm thu Phase 07](docs/PHASE_07_DEPLOYMENT_REPORT.md)
 
 ---
 

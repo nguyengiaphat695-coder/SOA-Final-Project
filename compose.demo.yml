@@ -1,0 +1,27 @@
+# Use with docker-compose.yml and an explicit demo project and environment file.
+services:
+  postgres:
+    container_name: !reset null
+  auth-service:
+    container_name: !reset null
+  catalog-service:
+    container_name: !reset null
+  order-service:
+    container_name: !reset null
+  shipping-service:
+    container_name: !reset null
+  payment-service:
+    container_name: !reset null
+  notification-service:
+    container_name: !reset null
+  api-gateway:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:${GATEWAY_PORT:-19780}:80"
+      - "127.0.0.1:${PUBLIC_GATEWAY_PORT:-19782}:8082"
+  nginx-exporter:
+    container_name: !reset null
+  prometheus:
+    container_name: !reset null
+  grafana:
+    container_name: !reset null

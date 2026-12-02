@@ -1,4 +1,5 @@
-import { apiFetch, generateIdempotencyKey, getToken, sessionReady } from "./api.js";
+import { apiFetch, generateIdempotencyKey, getToken, getUser, sessionReady } from "./api.js";
+import { loadMyReview, openOrderReview } from "./reviews.js?v=order-review-1";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -61,6 +62,22 @@ async function payOrder(button) {
 
 function canCancelOrder(order) {
   return order.status === "PENDING_PAYMENT" || order.status === "CONFIRMED"; // BR-CAN: customer, before packing
+}
+
+function bindOrderReviews(container, items) {
+  for (const [index, button] of container.querySelectorAll("[data-order-review]").entries()) {
+    const { book_id: bookId, title_snapshot: title } = items[index];
+    let opened = false;
+    function update(review) {
+      button.textContent = review?.status === "HIDDEN" ? "Đánh giá đã ẩn · Sửa"
+        : review ? "Đã đánh giá · Sửa" : "Đánh giá";
+    }
+    button.addEventListener("click", () => {
+      opened = true;
+      openOrderReview(bookId, title, update);
+    });
+    loadMyReview(bookId).then((review) => { if (!opened) update(review); }).catch(() => {});
+  }
 }
 
 function renderShipmentBox(shipment) {
@@ -133,6 +150,7 @@ async function openOrderDetailModal(orderId) {
     return;
   }
   const order = data.order;
+  const allowReview = order.status === "DELIVERED" && getUser()?.role === "customer" && getUser()?.email_verified;
   titleEl.textContent = `Đơn hàng ${order.order_code}`;
   dateEl.textContent = `Đặt lúc ${formatDateTime(order.created_at)}`;
   const actor = { CUSTOMER: "Khách hàng", ADMIN: "Quản trị viên", SYSTEM: "Hệ thống", PAYMENT: "Thanh toán", SHIPPING: "Vận chuyển" };
@@ -167,6 +185,7 @@ async function openOrderDetailModal(orderId) {
             <div class="flex-1 min-w-0">
               <div class="text-sm font-bold text-gray-900 truncate">${escapeHtml(item.title_snapshot)}</div>
               <div class="text-xs text-gray-500">${escapeHtml(item.authors_snapshot || "")} · ISBN ${escapeHtml(item.isbn_snapshot)} · ${formatVnd(item.unit_price)} &times; ${item.quantity}</div>
+              ${allowReview ? '<button type="button" data-order-review class="mt-2 text-xs font-bold text-[#C92127] underline">Mở mục đánh giá</button>' : ""}
             </div>
             <div class="text-sm font-extrabold text-gray-900">${formatVnd(item.line_total)}</div>
           </div>`).join("")}
@@ -184,6 +203,7 @@ async function openOrderDetailModal(orderId) {
     </div>
   `;
   bindFallbackImages(bodyEl);
+  if (allowReview) bindOrderReviews(bodyEl, data.items);
   bodyEl.querySelector("[data-pay-order]")?.addEventListener("click", (event) => payOrder(event.currentTarget));
   const shipmentBox = bodyEl.querySelector("#order-shipment");
   try {

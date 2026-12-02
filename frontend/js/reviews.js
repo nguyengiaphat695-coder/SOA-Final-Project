@@ -23,18 +23,104 @@ function reviewText(review) {
     <p class="text-sm whitespace-pre-wrap break-words">${escapeHtml(review.comment || "")}</p>`;
 }
 
+const reviewEndpoint = (bookId) => `/api/v1/books/${encodeURIComponent(bookId)}/reviews`;
+
+export async function loadMyReview(bookId) {
+  const { review } = await apiFetch(`${reviewEndpoint(bookId)}/me`);
+  return review;
+}
+
+function bindCustomerReviewForm(bookId, form, feedback, { onLoaded, onChanged } = {}) {
+  form.innerHTML = `
+    <label class="block text-sm">Số sao
+      <select name="rating" required class="border rounded-lg p-2">
+        <option value="5">5 sao</option><option value="4">4 sao</option><option value="3">3 sao</option>
+        <option value="2">2 sao</option><option value="1">1 sao</option>
+      </select>
+    </label>
+    <label class="block text-sm">Nhận xét (tùy chọn)
+      <textarea name="comment" maxlength="1000" rows="3" class="block w-full border rounded-lg p-2"></textarea>
+    </label>
+    <p id="my-review-state" class="text-sm text-gray-600"></p>
+    <button type="submit" class="bg-[#C92127] text-white rounded-lg px-4 py-2 font-bold">Đăng đánh giá</button>
+    <button type="button" id="delete-review" class="hidden border rounded-lg px-4 py-2">Xóa đánh giá</button>`;
+  const submit = form.querySelector('[type="submit"]');
+  const remove = form.querySelector("#delete-review");
+  let mine = null;
+
+  function renderMine(review) {
+    mine = review;
+    form.elements.rating.value = String(mine?.rating || 5);
+    form.elements.comment.value = mine?.comment || "";
+    submit.textContent = mine ? "Lưu chỉnh sửa" : "Đăng đánh giá";
+    remove.classList.toggle("hidden", mine?.status !== "VISIBLE");
+    form.querySelector("#my-review-state").textContent = mine?.status === "HIDDEN"
+      ? "Quản trị viên đã ẩn đánh giá này. Bạn vẫn có thể sửa nội dung."
+      : "";
+    form.classList.remove("hidden");
+  }
+
+  async function loadMine() {
+    renderMine(await loadMyReview(bookId));
+    onLoaded?.(mine);
+  }
+
+  async function submitChange(method) {
+    submit.disabled = remove.disabled = true;
+    try {
+      const url = mine ? `/api/v1/reviews/${encodeURIComponent(mine.id)}` : reviewEndpoint(bookId);
+      const payload = { rating: Number(form.elements.rating.value), comment: form.elements.comment.value || null };
+      const review = await apiFetch(url, { method, body: method === "DELETE" ? undefined : JSON.stringify(payload) });
+      renderMine(review);
+      feedback.textContent = method === "DELETE" ? "Đã xóa đánh giá." : "Đã lưu đánh giá.";
+      onChanged?.(mine);
+    } catch (err) {
+      feedback.textContent = err.message;
+      if (err.code === "REVIEW_EXISTS") loadMine().catch(() => {});
+    } finally {
+      submit.disabled = remove.disabled = false;
+    }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!submit.disabled) submitChange(mine ? "PUT" : "POST");
+  });
+  remove.addEventListener("click", () => {
+    if (window.confirm("Xóa đánh giá của bạn?")) submitChange("DELETE");
+  });
+  loadMine().catch((err) => { feedback.textContent = err.message; });
+  return () => submit.disabled;
+}
+
+export function openOrderReview(bookId, title, updateStatus) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4";
+  dialog.setAttribute("aria-labelledby", "order-review-title");
+  dialog.innerHTML = `
+    <h3 id="order-review-title" class="text-base font-extrabold"></h3>
+    <form class="hidden space-y-3 border-t pt-4"></form>
+    <p class="text-sm" role="status">Đang tải đánh giá…</p>
+    <button type="button" class="border rounded-lg px-4 py-2 text-sm">Đóng</button>`;
+  dialog.querySelector("h3").textContent = title;
+  const feedback = dialog.querySelector('[role="status"]');
+  const isSaving = bindCustomerReviewForm(bookId, dialog.querySelector("form"), feedback, {
+    onLoaded(review) { feedback.textContent = ""; updateStatus(review); },
+    onChanged: updateStatus,
+  });
+  dialog.lastElementChild.addEventListener("click", () => { if (!isSaving()) dialog.close(); });
+  dialog.addEventListener("cancel", (event) => { if (isSaving()) event.preventDefault(); });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 export function initBookReviews(book) {
   const bookURL = `/api/v1/books/${encodeURIComponent(book.id)}`;
-  const endpoint = `${bookURL}/reviews`;
+  const endpoint = reviewEndpoint(book.id);
   const summary = document.getElementById("book-rating-summary");
   const list = document.getElementById("public-reviews");
   const pages = document.getElementById("review-pages");
-  const form = document.getElementById("book-review-form");
-  const submit = form.querySelector('[type="submit"]');
-  const remove = document.getElementById("delete-review");
-  const feedback = document.getElementById("review-feedback");
-  const customer = getUser()?.role === "customer";
-  let mine = null;
 
   function showRating(data) {
     summary.textContent = data.rating_count
@@ -53,35 +139,6 @@ export function initBookReviews(book) {
     }
   }
 
-  async function loadMine() {
-    ({ review: mine } = await apiFetch(`${endpoint}/me`));
-    form.elements.rating.value = String(mine?.rating || 5);
-    form.elements.comment.value = mine?.comment || "";
-    submit.textContent = mine ? "Lưu chỉnh sửa" : "Đăng đánh giá";
-    remove.classList.toggle("hidden", mine?.status !== "VISIBLE");
-    document.getElementById("my-review-state").textContent = mine?.status === "HIDDEN"
-      ? "Quản trị viên đã ẩn đánh giá này. Bạn vẫn có thể sửa nội dung."
-      : "";
-    form.classList.remove("hidden");
-  }
-
-  async function submitChange(method) {
-    submit.disabled = remove.disabled = true;
-    try {
-      const url = mine ? `/api/v1/reviews/${encodeURIComponent(mine.id)}` : endpoint;
-      const payload = { rating: Number(form.elements.rating.value), comment: form.elements.comment.value || null };
-      await apiFetch(url, { method, body: method === "DELETE" ? undefined : JSON.stringify(payload) });
-      feedback.textContent = method === "DELETE" ? "Đã xóa đánh giá." : "Đã lưu đánh giá.";
-      const [, freshBook] = await Promise.all([loadMine(), apiFetch(bookURL), loadPage()]);
-      showRating(freshBook);
-    } catch (err) {
-      feedback.textContent = err.message;
-      if (err.code === "REVIEW_EXISTS") loadMine().catch(() => {});
-    } finally {
-      submit.disabled = remove.disabled = false;
-    }
-  }
-
   showRating(book);
   loadPage();
   if (!getUser()) {
@@ -89,14 +146,13 @@ export function initBookReviews(book) {
     signIn.querySelector("a").href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`;
     signIn.classList.remove("hidden");
   }
-  if (!customer) return;
-  loadMine().catch((err) => { feedback.textContent = err.message; });
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    submitChange(mine ? "PUT" : "POST");
-  });
-  remove.addEventListener("click", () => {
-    if (window.confirm("Xóa đánh giá của bạn?")) submitChange("DELETE");
+  if (getUser()?.role !== "customer") return;
+  const feedback = document.getElementById("review-feedback");
+  bindCustomerReviewForm(book.id, document.getElementById("book-review-form"), feedback, {
+    onChanged() {
+      loadPage();
+      apiFetch(bookURL).then(showRating).catch(() => {});
+    },
   });
 }
 

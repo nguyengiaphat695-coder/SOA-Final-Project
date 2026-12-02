@@ -297,6 +297,6 @@ def shipping_address_hcm() -> dict[str, str]:
         "recipient_phone": "0901234567",
         "province": "TP. Hồ Chí Minh",
         "district": "Quận 7",
-        "ward": "Phường Tân Phong",
+        "ward": "Phường Tân Mỹ",
         "street_address": "19 Nguyễn Hữu Thọ",
     }

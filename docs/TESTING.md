@@ -1,5 +1,7 @@
 # Tài Liệu Kiểm Thử Tự Động E2E (`pytest` + `httpx`)
 
+Nghiệm thu triển khai cuối Phase 07 dùng smoke tập trung, SQL chỉ đọc và xác nhận Operator. Hai giao dịch VNPay Sandbox và xác nhận trên điện thoại được ghi riêng với các lượt QA/mock. Lịch sử full regression P6-10 giữ nguyên từng lượt. [Báo cáo Phase 07 và ma trận nghiệm thu](PHASE_07_DEPLOYMENT_REPORT.md)
+
 Tài liệu này mô tả chiến lược kiểm thử, bộ test E2E trong thư mục `tests/` (chạy trực tiếp qua Nginx API Gateway tại `GATEWAY_BASE_URL`, mặc định `http://localhost:8080`) và kết quả chạy thực tế.
 
 ---

@@ -90,7 +90,7 @@ def test_profile_and_address_crud(http_client: httpx.Client, customer_factory) -
             "recipient_phone": "0988776655",
             "province": "Hà Nội",
             "district": "Quận Cầu Giấy",      # P6-02: ignored (two-level address, BR-AUTH-12)
-            "ward": "Phường Dịch Vọng",
+            "ward": "Phường Cầu Giấy",
             "street_address": "100 Xuân Thủy",
             "is_default": True,
         },

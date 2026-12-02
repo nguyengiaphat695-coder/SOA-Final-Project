@@ -117,20 +117,7 @@
         <div id="public-reviews" class="divide-y divide-gray-200"></div>
         <div id="review-pages" class="flex gap-3"></div>
         <p id="review-signin" class="hidden text-sm"><a class="underline" href="/login.html">Đăng nhập để đánh giá</a></p>
-        <form id="book-review-form" class="hidden space-y-3 border-t pt-4">
-          <label class="block text-sm">Số sao
-            <select name="rating" required class="border rounded-lg p-2">
-              <option value="5">5 sao</option><option value="4">4 sao</option><option value="3">3 sao</option>
-              <option value="2">2 sao</option><option value="1">1 sao</option>
-            </select>
-          </label>
-          <label class="block text-sm">Nhận xét (tùy chọn)
-            <textarea name="comment" maxlength="1000" rows="3" class="block w-full border rounded-lg p-2"></textarea>
-          </label>
-          <p id="my-review-state" class="text-sm text-gray-600"></p>
-          <button type="submit" class="bg-[#C92127] text-white rounded-lg px-4 py-2 font-bold">Đăng đánh giá</button>
-          <button type="button" id="delete-review" class="hidden border rounded-lg px-4 py-2">Xóa đánh giá</button>
-        </form>
+        <form id="book-review-form" class="hidden space-y-3 border-t pt-4"></form>
         <p id="review-feedback" class="text-sm" role="status"></p>
       </section>
 
@@ -180,6 +167,6 @@
   </datalist>
 
   <div id="app-footer"></div>
-  <script type="module" src="/js/book.js"></script>
+  <script type="module" src="/js/book.js?v=order-review-1"></script>
 </body>
 </html>

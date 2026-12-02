@@ -1,8 +1,10 @@
-import { apiFetch, getToken, requireAuth, setSession, sessionReady } from "./api.js";
+import { apiFetch, getToken, getUser, requireAuth, setSession, sessionReady } from "./api.js";
 import { escapeHtml, initLayout, showToast } from "./ui.js";
-import { PROVINCES } from "./provinces.js";
+import { createAddressForm } from "./address-form.js?v=address-init-2";
 
-let addresses = [];
+let addresses;
+let addressesRequest = 0;
+let openAddressForm;
 
 function renderProfile(user) {
   document.getElementById("prof-email").value = user.email || "";
@@ -94,30 +96,12 @@ function renderAddresses() {
   });
 }
 
-function openAddressModal(addr = null) {
-  document.getElementById("addr-modal-title").textContent = addr ? "Cập nhật địa chỉ" : "Thêm địa chỉ mới";
-  document.getElementById("modal-addr-id").value = addr ? addr.id : "";
-  document.getElementById("modal-addr-name").value = addr ? addr.recipient_name : document.getElementById("prof-name").value;
-  document.getElementById("modal-addr-phone").value = addr ? addr.recipient_phone : document.getElementById("prof-phone").value;
-  const select = document.getElementById("modal-addr-province");
-  const known = addr && PROVINCES.includes(addr.province);
-  select.innerHTML = `<option value="">-- Chọn tỉnh/thành --</option>` +
-    PROVINCES.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
-  select.value = known ? addr.province : "";
-  const legacy = document.getElementById("modal-addr-legacy");
-  const oldParts = [];
-  if (addr && !known) oldParts.push(`tỉnh/thành cũ: ${addr.province}`);
-  if (addr && addr.legacy_district) oldParts.push(`quận/huyện cũ: ${addr.legacy_district}`);
-  legacy.textContent = oldParts.length ? `Dữ liệu cũ (${oldParts.join("; ")}). Hãy chọn lại theo danh sách 34 tỉnh/thành hiện hành.` : "";
-  legacy.classList.toggle("hidden", oldParts.length === 0);
-  document.getElementById("modal-addr-ward").value = addr ? addr.ward : "";
-  document.getElementById("modal-addr-street").value = addr ? addr.street_address : "";
-  document.getElementById("modal-addr-default").checked = addr ? Boolean(addr.is_default) : addresses.length === 0;
-  document.getElementById("addr-modal").classList.remove("hidden");
-}
-
-function closeAddressModal() {
-  document.getElementById("addr-modal").classList.add("hidden");
+function openAddressModal(address) {
+  return openAddressForm(address, {
+    name: document.getElementById("prof-name").value || getUser()?.full_name,
+    phone: document.getElementById("prof-phone").value || getUser()?.phone,
+    isDefault: addresses?.length === 0,
+  });
 }
 
 async function loadProfile() {
@@ -131,11 +115,14 @@ async function loadProfile() {
 }
 
 async function loadAddresses() {
+  const request = ++addressesRequest;
   try {
-    addresses = await apiFetch("/api/v1/users/me/addresses");
+    const savedAddresses = await apiFetch("/api/v1/users/me/addresses");
+    if (request !== addressesRequest) return;
+    addresses = savedAddresses;
     renderAddresses();
   } catch (err) {
-    showToast(err.message || "Không thể tải sổ địa chỉ", "error");
+    if (request === addressesRequest) showToast(err.message || "Không thể tải sổ địa chỉ", "error");
   }
 }
 
@@ -144,7 +131,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   initLayout();
   if (!requireAuth(true)) return;
 
-  await Promise.all([loadProfile(), loadAddresses()]);
+  openAddressForm = createAddressForm(loadAddresses);
+  const addAddress = document.getElementById("btn-open-add-addr");
+  addAddress.addEventListener("click", () => openAddressModal(null));
+  addAddress.disabled = false;
 
   document.getElementById("btn-resend-verify").addEventListener("click", async () => {
     const btn = document.getElementById("btn-resend-verify");
@@ -183,41 +173,5 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  document.getElementById("btn-open-add-addr").addEventListener("click", () => openAddressModal(null));
-  document.getElementById("btn-close-addr-modal").addEventListener("click", closeAddressModal);
-  document.getElementById("btn-cancel-addr-modal").addEventListener("click", closeAddressModal);
-
-  document.getElementById("addr-modal-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = document.getElementById("modal-addr-id").value;
-    const payload = {
-      recipient_name: document.getElementById("modal-addr-name").value.trim(),
-      recipient_phone: document.getElementById("modal-addr-phone").value.trim(),
-      province: document.getElementById("modal-addr-province").value,
-      ward: document.getElementById("modal-addr-ward").value.trim(),
-      street_address: document.getElementById("modal-addr-street").value.trim(),
-      is_default: document.getElementById("modal-addr-default").checked,
-    };
-
-    try {
-      if (id) {
-        await apiFetch(`/api/v1/users/me/addresses/${encodeURIComponent(id)}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        showToast("Đã cập nhật địa chỉ");
-      } else {
-        await apiFetch("/api/v1/users/me/addresses", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-        showToast("Đã thêm địa chỉ mới");
-      }
-      closeAddressModal();
-      loadAddresses();
-    } catch (err) {
-      showToast(err.message || "Không thể lưu địa chỉ", "error");
-    }
-  });
-  document.getElementById("btn-open-add-addr").disabled = false;
+  await Promise.all([loadProfile(), loadAddresses()]);
 });
