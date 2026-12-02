@@ -8,6 +8,8 @@ let selectedAddressId = null;
 let preview = null;
 let idempotencyKey = generateIdempotencyKey();
 let placing = false;
+let previewRequest = 0;
+let appliedVoucher = null;
 
 function renderAddresses() {
   const box = document.getElementById("saved-addresses");
@@ -19,7 +21,7 @@ function renderAddresses() {
   box.innerHTML = addresses
     .map(
       (a) => `<label class="border-2 rounded-2xl p-4 cursor-pointer ${a.id === selectedAddressId ? "border-[#C92127] bg-red-50/40" : "border-gray-200"}">
-        <input type="radio" name="addr" value="${escapeHtml(a.id)}" ${a.id === selectedAddressId ? "checked" : ""} class="hidden" />
+        <input type="radio" name="addr" value="${escapeHtml(a.id)}" ${a.id === selectedAddressId ? "checked" : ""} class="sr-only peer" />
         <div class="font-bold text-sm">${escapeHtml(a.recipient_name)} · ${escapeHtml(a.recipient_phone)} ${a.is_default ? '<span class="ml-1 px-2 rounded-full bg-[#C92127] text-white text-[10px]">Mặc định</span>' : ""}</div>
         <div class="text-xs text-gray-600 mt-1">${escapeHtml(a.street_address)}, ${escapeHtml(a.ward)}, ${escapeHtml(a.province)}</div>
       </label>`
@@ -75,19 +77,30 @@ function renderPreview() {
 }
 
 async function loadPreview() {
+  const request = ++previewRequest;
+  const button = document.getElementById("btn-place-order");
+  button.disabled = true;
+  preview = null;
   if (!selectedAddressId) return;
   const code = document.getElementById("voucher-code").value.trim();
   try {
-    preview = await apiFetch("/api/v1/checkout/preview", {
+    const result = await apiFetch("/api/v1/checkout/preview", {
       method: "POST",
       body: JSON.stringify({ address_id: selectedAddressId, voucher_code: code || null }),
     });
+    if (request !== previewRequest) return;
+    preview = result;
+    appliedVoucher = code;
+    if (result.address) {
+      addresses = addresses.map((address) => address.id === selectedAddressId ? { ...address, ...result.address } : address);
+      renderAddresses();
+    }
     idempotencyKey = generateIdempotencyKey(); // new preview = new attempt (BR-PRC-03)
     document.getElementById("checkout-changes").classList.add("hidden");
     renderPreview();
-    document.getElementById("btn-place-order").disabled = false;
+    button.disabled = false;
   } catch (err) {
-    document.getElementById("btn-place-order").disabled = true;
+    if (request !== previewRequest) return;
     if (err.code === "CART_NOT_READY") {
       showToast("Có dòng trong giỏ cần xử lý trước khi đặt hàng", "error");
       setTimeout(() => (window.location.href = "/cart.html"), 1200);
@@ -109,6 +122,7 @@ function describeChanges(details) {
   if ((details.changes || []).includes("price")) parts.push("giá sách");
   if ((details.changes || []).includes("discount")) parts.push("mức giảm giá");
   if ((details.changes || []).includes("shipping_fee")) parts.push("phí vận chuyển");
+  if (!parts.length) parts.push("thông tin đơn hàng");
   const total = details.total ? ` Tổng mới: ${formatVnd(details.total)}.` : "";
   return `Đã thay đổi: ${parts.join(", ")}.${total} Vui lòng xem lại trước khi đặt.`;
 }
@@ -124,7 +138,6 @@ async function placeOrder() {
   const btn = document.getElementById("btn-place-order");
   btn.disabled = true;
   btn.textContent = "Đang đặt hàng...";
-  const code = document.getElementById("voucher-code").value.trim();
   try {
     const order = await apiFetch("/api/v1/orders", {
       method: "POST",
@@ -133,7 +146,7 @@ async function placeOrder() {
         address_id: selectedAddressId,
         address_version: preview.address_version,
         payment_method: method,
-        voucher_code: code || null,
+        voucher_code: appliedVoucher || null,
         seen: {
           lines: preview.lines.map((l) => ({ book_id: l.book_id, quantity: l.quantity, unit_price: l.unit_price })),
           discount: preview.discount,
@@ -150,6 +163,7 @@ async function placeOrder() {
     }
   } catch (err) {
     if (err.code === "CHECKOUT_CHANGED") {
+      preview = null;
       document.getElementById("checkout-changes-text").textContent = describeChanges(err.details);
       document.getElementById("checkout-changes").classList.remove("hidden");
     } else if (err.code === "CHECKOUT_IN_PROGRESS") {
@@ -160,7 +174,7 @@ async function placeOrder() {
         idempotencyKey = generateIdempotencyKey();
       }
     }
-    btn.disabled = false;
+    btn.disabled = preview === null;
   } finally {
     placing = false;
     btn.textContent = "Xác nhận đặt hàng";
@@ -183,6 +197,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderAddresses();
   document.getElementById("btn-place-order").disabled = true;
   document.getElementById("btn-apply-voucher").addEventListener("click", loadPreview);
+  document.getElementById("voucher-code").addEventListener("input", () => {
+    ++previewRequest;
+    preview = null;
+    document.getElementById("btn-place-order").disabled = true;
+    document.getElementById("voucher-status").textContent = "Bấm Áp dụng để cập nhật tổng tiền.";
+  });
   document.getElementById("btn-clear-voucher").addEventListener("click", () => {
     document.getElementById("voucher-code").value = "";
     loadPreview();

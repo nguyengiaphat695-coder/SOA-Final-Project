@@ -219,4 +219,5 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast(err.message || "Không thể lưu địa chỉ", "error");
     }
   });
+  document.getElementById("btn-open-add-addr").disabled = false;
 });

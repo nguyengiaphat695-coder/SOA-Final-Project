@@ -3,103 +3,44 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BookStore3P — Nhà sách trực tuyến chính hãng</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>BookStore3P — Nhà sách trực tuyến</title>
+  <link rel="stylesheet" href="/css/utilities.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col bg-[#F0F0F0] text-gray-800">
   <div id="app-header"></div>
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <div class="lg:col-span-8 bg-gradient-to-br from-[#C92127] via-[#B41B21] to-[#7F1216] rounded-2xl p-6 sm:p-8 text-white shadow-sm flex flex-col justify-between relative overflow-hidden">
-        <div class="max-w-xl relative z-10">
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold tracking-wide uppercase mb-3">
-            Hội sách trực tuyến 2026
-          </span>
-          <h1 class="text-2xl sm:text-4xl font-extrabold leading-tight mb-3">
-            Kho tàng tri thức chính hãng, giao nhanh toàn quốc
-          </h1>
-          <p class="text-sm sm:text-base text-red-100 leading-relaxed mb-5">
-            Hàng ngàn đầu sách Văn học, Kinh tế, Kỹ năng sống, Công nghệ thông tin và Thiếu nhi với ưu đãi đến 25%. Miễn phí vận chuyển cho đơn từ 300.000 ₫.
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
-            <a href="#catalog-section" class="px-5 py-2.5 rounded-xl bg-white text-[#C92127] font-bold text-sm hover:bg-red-50 transition shadow-sm">
-              Khám phá danh mục sách
-            </a>
-            <a href="/orders.html" class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm transition border border-white/25">
-              Tra cứu vận đơn
-            </a>
-          </div>
-        </div>
-        <div class="grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/15 text-xs sm:text-sm relative z-10">
-          <div>
-            <div class="font-extrabold text-lg sm:text-xl">100%</div>
-            <div class="text-red-100 text-xs">Sách bản quyền</div>
-          </div>
-          <div>
-            <div class="font-extrabold text-lg sm:text-xl">0 ₫</div>
-            <div class="text-red-100 text-xs">Ship đơn từ 300k</div>
-          </div>
-          <div>
-            <div class="font-extrabold text-lg sm:text-xl">VNPay / COD</div>
-            <div class="text-red-100 text-xs">Thanh toán linh hoạt</div>
-          </div>
+    <section class="store-hero">
+      <div class="store-hero-copy">
+        <p class="store-kicker">Nhà sách trực tuyến BookStore3P</p>
+        <h1>Tìm cuốn sách bạn muốn đọc tiếp.</h1>
+        <p>Khám phá văn học, sách thiếu nhi, kinh tế và công nghệ. Tìm theo tên sách, tác giả hoặc ISBN.</p>
+        <div class="store-hero-actions">
+          <a class="store-button" href="#catalog-section">Khám phá sách <span aria-hidden="true">→</span></a>
+          <a class="store-text-link" href="/orders.html">Tra cứu vận đơn</a>
         </div>
       </div>
-
-      <div class="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-        <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm flex items-start gap-4">
-          <div class="w-11 h-11 rounded-xl bg-red-50 text-[#C92127] flex items-center justify-center shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-          </div>
-          <div>
-            <h2 class="font-bold text-gray-900 text-sm">Giao hàng hỏa tốc nội thành</h2>
-            <p class="text-xs text-gray-500 mt-1 leading-relaxed">Chỉ 18.000 ₫ tại TP.HCM và Hà Nội, nhận sách trong 1–2 ngày làm việc.</p>
-          </div>
-        </div>
-        <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm flex items-start gap-4">
-          <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-          </div>
-          <div>
-            <h2 class="font-bold text-gray-900 text-sm">Thanh toán an toàn &amp; minh bạch</h2>
-            <p class="text-xs text-gray-500 mt-1 leading-relaxed">Hỗ trợ cổng VNPay Sandbox xác thực chữ ký HMAC-SHA512 hoặc COD tiện lợi.</p>
-          </div>
-        </div>
-        <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm flex items-start gap-4 sm:col-span-2 lg:col-span-1">
-          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-          </div>
-          <div>
-            <h2 class="font-bold text-gray-900 text-sm">Theo dõi vận đơn thời gian thực</h2>
-            <p class="text-xs text-gray-500 mt-1 leading-relaxed">Cập nhật chi tiết từng chặng từ kho BookStore3P đến tận tay bạn.</p>
-          </div>
-        </div>
-      </div>
+      <div class="store-hero-photo" aria-hidden="true"></div>
     </section>
 
-    <section class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
-      <div class="flex items-center justify-between gap-2 mb-3">
-        <h2 class="text-sm font-bold text-gray-800 uppercase tracking-wide">Danh mục nổi bật</h2>
-      </div>
+    <section class="store-categories">
+      <h2>Khám phá theo thể loại</h2>
       <div id="category-pills" class="flex flex-wrap gap-2"></div>
     </section>
 
     <section id="featured-section" class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm">
-      <div class="flex items-center justify-between mb-4 pb-3 border-b border-gray-100">
-        <div class="flex items-center gap-2.5">
-          <span class="w-2 h-6 rounded-full bg-[#C92127]"></span>
-          <h2 class="text-lg font-extrabold text-gray-900">Sách nổi bật tuyển chọn</h2>
-        </div>
-        <button id="btn-view-featured" type="button" class="text-xs font-bold text-[#C92127] hover:underline">
-          Lọc tất cả sách nổi bật &rarr;
-        </button>
+      <div class="store-section-head">
+        <h2>Gợi ý chọn sách</h2>
+        <button id="btn-view-featured" type="button" class="store-text-link">Xem trong danh mục <span aria-hidden="true">→</span></button>
       </div>
-      <div id="featured-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4"></div>
+      <div class="store-shelf" aria-label="Nhóm sách gợi ý">
+        <button type="button" data-shelf="featured" aria-pressed="true">Nổi bật</button>
+        <button type="button" data-shelf="new" aria-pressed="false">Sách mới</button>
+        <button type="button" data-shelf="bestsellers" aria-pressed="false">Bán chạy</button>
+        <button type="button" data-shelf="rating" aria-pressed="false">Đánh giá cao</button>
+      </div>
+      <div id="featured-grid" class="store-shelf-grid"></div>
     </section>
 
     <section id="catalog-section" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

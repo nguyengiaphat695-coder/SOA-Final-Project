@@ -8,16 +8,20 @@ the checksum and none has a source (docs/P6_03_ISBN_MAPPING.md). Covers are illu
 Prices and stock are demo business data. Opening stock is written as RECEIPT with document `SEED-OPENING-BALANCE`
 so it can never be mistaken for a real goods receipt.
 """
+import json
 import logging
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.books import refresh_search_text
+from app.inventory import move
 from app.utils import book_slug, fold, isbn13_valid, slugify_vi
 
 log = logging.getLogger("bookstore.catalog.seed")
 SEED_DOC = "SEED-OPENING-BALANCE"
+CURATED_SEED_DOC = "P608-DEMO-OPENING"
 
 CATEGORIES = [
     ("Văn học", "Tiểu thuyết, truyện, văn học Việt Nam và thế giới."),
@@ -104,43 +108,78 @@ async def _id_by_slug(db, table: str, name: str, extra_col: str, extra_val) -> s
                                  {"n": name, "s": slug, "x": extra_val})).scalar_one())
 
 
-async def _seed_author(db, name: str, cache: dict) -> str:
+async def _seed_author(db, name: str, cache: dict, isbns: list[str]) -> str:
     """Reuse a person only among authors already linked to seed books (never merge with someone else of the same name)."""
     if name in cache:
         return cache[name]
     row = (await db.execute(text("""SELECT a.id FROM authors a JOIN book_authors ba ON ba.author_id = a.id JOIN books b ON b.id = ba.book_id
-                                     WHERE a.display_name = :n AND b.isbn13 = ANY(:isbns) LIMIT 1"""), {"n": name, "isbns": SEED_ISBNS})).first()
+                                     WHERE a.display_name = :n AND b.isbn13 = ANY(:isbns) LIMIT 1"""), {"n": name, "isbns": isbns})).first()
     aid = str(row[0]) if row else str((await db.execute(text("INSERT INTO authors (display_name, search_name) VALUES (:n, :s) RETURNING id"),
                                                        {"n": name, "s": fold(name)})).scalar_one())
     cache[name] = aid
     return aid
 
 
-async def seed_catalog_data(db: AsyncSession) -> None:
+def curated_rows():
+    records = json.loads(Path(__file__).with_name("demo_catalog.json").read_text(encoding="utf-8"))["editions"]
+    rows = []
+    for book in records:
+        rows.append((
+            book["isbn13"], book["title"], book["authors"], book["category"], book["publisher"], book["year"], book["pages"],
+            book["original_price"], book["sale_price"], book["opening_stock"], book["featured"], book["cover"]["url"] or "",
+            book["description"],
+        ))
+    categories = CATEGORIES + [
+        ("Lịch sử & Văn hóa", "Lịch sử, văn hóa và các câu chuyện theo dòng thời gian."),
+        ("Khoa học", "Sách phổ thông về khoa học tự nhiên và cách vận dụng khoa học."),
+    ]
+    publishers = sorted({(record["publisher"], record["publisher_country"]) for record in records})
+    isbns = [row[0] for row in rows]
+    if len(set(isbns)) != len(rows) or not all(isbn13_valid(isbn) for isbn in isbns):
+        raise ValueError("P6-08 catalogue contains duplicate or invalid ISBNs")
+    return categories, publishers, rows
+
+
+async def seed_catalog_data(db: AsyncSession, *, curated: bool = False) -> None:
+    if curated:
+        categories, publishers, books = curated_rows()
+    else:
+        categories, publishers = CATEGORIES, PUBLISHERS
+        books = [(*row[:11], f"/assets/covers/{row[11]}.svg", row[12]) for row in BOOKS]
+    isbns = [row[0] for row in books]
+    document = CURATED_SEED_DOC if curated else SEED_DOC
     async with db.begin():
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('catalog-seed', 0))"))
-        cats = {n: await _id_by_slug(db, "categories", n, "description", d) for n, d in CATEGORIES}
-        pubs = {n: await _id_by_slug(db, "publishers", n, "country", c) for n, c in PUBLISHERS}
-        existing = {r[0] for r in (await db.execute(text("SELECT isbn13 FROM books WHERE isbn13 = ANY(:i)"), {"i": SEED_ISBNS})).all()}
+        if curated:
+            allowed = (await db.execute(text("""
+                SELECT NOT EXISTS (SELECT 1 FROM books)
+                    OR EXISTS (SELECT 1 FROM inventory_logs WHERE document_no=:doc AND actor_type='SYSTEM')
+            """), {"doc": CURATED_SEED_DOC})).scalar_one()
+            if not allowed:
+                raise RuntimeError("P6-08 demo seed requires a new or previously seeded demo catalogue")
+        cats = {n: await _id_by_slug(db, "categories", n, "description", d) for n, d in categories}
+        pubs = {n: await _id_by_slug(db, "publishers", n, "country", c) for n, c in publishers}
+        existing = {r[0] for r in (await db.execute(text("SELECT isbn13 FROM books WHERE isbn13 = ANY(:i)"), {"i": isbns})).all()}
         cache: dict[str, str] = {}
         created = []
-        for (isbn, title, authors, cat, pub, year, pages, original, sale, stock, featured, cover, desc) in BOOKS:
+        for (isbn, title, authors, cat, pub, year, pages, original, sale, stock, featured, cover, desc) in books:
             if isbn in existing:
                 continue
             book_id = (await db.execute(text("""
                 INSERT INTO books (isbn13, title, slug, category_id, publisher_id, publish_year, pages, original_price, sale_price,
                                    stock_quantity, cover_url, description, is_featured)
-                VALUES (:isbn, :t, :slug, :c, :p, :y, :pg, :op, :sp, :stock, :cover, :d, :f) RETURNING id"""),
+                VALUES (:isbn, :t, :slug, :c, :p, :y, :pg, :op, :sp, 0, :cover, :d, :f)
+                ON CONFLICT (isbn13) DO NOTHING RETURNING id"""),
                 {"isbn": isbn, "t": title, "slug": book_slug(title, isbn), "c": cats[cat], "p": pubs[pub], "y": year, "pg": pages,
-                 "op": original, "sp": sale, "stock": stock, "cover": f"/assets/covers/{cover}.svg", "d": desc, "f": featured})).scalar_one()
+                 "op": original, "sp": sale, "cover": cover, "d": desc, "f": featured})).scalar_one_or_none()
+            if book_id is None:
+                continue
             for pos, name in enumerate(authors, start=1):
                 await db.execute(text("INSERT INTO book_authors (book_id, role, position, author_id) VALUES (:b, 'AUTHOR', :p, :a)"),
-                                 {"b": book_id, "p": pos, "a": await _seed_author(db, name, cache)})
+                                 {"b": book_id, "p": pos, "a": await _seed_author(db, name, cache, isbns)})
             if stock:
-                await db.execute(text("""INSERT INTO inventory_logs (book_id, movement_type, quantity, available_change, available_before,
-                                                                      available_after, document_no, note, actor_type)
-                                         VALUES (:b, 'RECEIPT', :q, :q, 0, :q, :doc, :note, 'SYSTEM')"""),
-                                 {"b": book_id, "q": stock, "doc": SEED_DOC, "note": "Tồn mẫu cho môi trường demo (không phải chứng từ nhập hàng thật)"})
+                await move(db, {"id": book_id, "stock_quantity": 0}, "RECEIPT", stock, stock, doc=document,
+                           note="Tồn mở đầu cho bộ dữ liệu demo")
             created.append(book_id)
         await refresh_search_text(db, created)
     if created:

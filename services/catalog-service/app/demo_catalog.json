@@ -1,0 +1,1112 @@
+{
+  "data_purpose": "Demo only. Prices, discounts, opening stock and shipping weight are simulated.",
+  "cover_policy": "Remote cover embeds follow Open Library display guidance. This is not a redistribution license.",
+  "editions": [
+    {
+      "isbn13": "9786041005143",
+      "title": "Mắt biếc",
+      "authors": [
+        "Nguyễn Nhật Ánh"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2013,
+      "pages": 234,
+      "source": "https://openlibrary.org/books/OL31259130M/Má̆t_bié̂c",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/13258074-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Câu chuyện tình cảm của Ngạn và Hà Lan nơi làng Đo Đo.",
+      "original_price": 110000,
+      "sale_price": 88000,
+      "opening_stock": 40,
+      "featured": true
+    },
+    {
+      "isbn13": "9786046948506",
+      "title": "Nhà giả kim",
+      "authors": [
+        "Paulo Coelho"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Văn Học",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2016,
+      "pages": 225,
+      "source": "https://openlibrary.org/books/OL37063643M/Nhà_giả_kim",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/12634885-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Hành trình của chàng chăn cừu Santiago đi tìm kho báu.",
+      "original_price": 79000,
+      "sale_price": 63000,
+      "opening_stock": 50,
+      "featured": true
+    },
+    {
+      "isbn13": "9780132350884",
+      "title": "Clean Code",
+      "authors": [
+        "Robert C. Martin"
+      ],
+      "category": "Công nghệ thông tin",
+      "publisher": "Pearson",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2008,
+      "pages": 464,
+      "source": "https://www.informit.com/store/clean-code-a-handbook-of-agile-software-craftsmanship-9780132350884",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15126503-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL26222911M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: nguyên tắc viết mã dễ đọc, dễ bảo trì.",
+      "original_price": 980000,
+      "sale_price": 850000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9781449373320",
+      "title": "Designing Data-Intensive Applications",
+      "authors": [
+        "Martin Kleppmann"
+      ],
+      "category": "Công nghệ thông tin",
+      "publisher": "O'Reilly Media",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2017,
+      "pages": 624,
+      "source": "https://openlibrary.org/books/OL26780701M/Designing_Data-Intensive_Applications_The_Big_Ideas_Behind_Reliable_Scalable_and_Maintainable_System",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/8434671-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: nền tảng của hệ thống dữ liệu tin cậy, mở rộng được.",
+      "original_price": 1350000,
+      "sale_price": 1150000,
+      "opening_stock": 10,
+      "featured": true
+    },
+    {
+      "isbn13": "9780134494166",
+      "title": "Clean Architecture",
+      "authors": [
+        "Robert C. Martin"
+      ],
+      "category": "Công nghệ thông tin",
+      "publisher": "Pearson",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2017,
+      "pages": 432,
+      "source": "https://openlibrary.org/books/OL31838215M/Clean_Architecture",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15126500-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: kiến trúc phần mềm và nguyên tắc thiết kế.",
+      "original_price": 950000,
+      "sale_price": 820000,
+      "opening_stock": 8,
+      "featured": false
+    },
+    {
+      "isbn13": "9780201633610",
+      "title": "Design Patterns",
+      "authors": [
+        "Erich Gamma",
+        "Richard Helm",
+        "Ralph Johnson"
+      ],
+      "category": "Công nghệ thông tin",
+      "publisher": "Addison-Wesley",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 1995,
+      "pages": 395,
+      "source": "https://openlibrary.org/books/OL7408317M/Design_Patterns",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/10827044-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: các mẫu thiết kế hướng đối tượng kinh điển.",
+      "original_price": 1200000,
+      "sale_price": 1050000,
+      "opening_stock": 6,
+      "featured": false
+    },
+    {
+      "isbn13": "9780134757599",
+      "title": "Refactoring",
+      "authors": [
+        "Martin Fowler"
+      ],
+      "category": "Công nghệ thông tin",
+      "publisher": "Addison-Wesley",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2018,
+      "pages": 448,
+      "source": "https://openlibrary.org/books/OL26629721M/Refactoring",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/8507565-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: cải tiến thiết kế mã nguồn hiện có.",
+      "original_price": 1100000,
+      "sale_price": 960000,
+      "opening_stock": 7,
+      "featured": false
+    },
+    {
+      "isbn13": "9781617292231",
+      "title": "Grokking Algorithms",
+      "authors": [
+        "Aditya Y. Bhargava"
+      ],
+      "category": "Công nghệ thông tin",
+      "publisher": "Manning",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2016,
+      "pages": 256,
+      "source": "https://openlibrary.org/books/OL26837456M/Grokking_Algorithms",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15239913-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: thuật toán qua hình minh họa.",
+      "original_price": 890000,
+      "sale_price": 760000,
+      "opening_stock": 9,
+      "featured": false
+    },
+    {
+      "isbn13": "9780735211292",
+      "title": "Atomic Habits",
+      "authors": [
+        "James Clear"
+      ],
+      "category": "Kỹ năng sống",
+      "publisher": "Avery",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2018,
+      "pages": 320,
+      "source": "https://www.penguinrandomhouse.com/books/543993/atomic-habits-by-james-clear/9780735211292/",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/8260535-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL26502528M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: xây dựng thói quen tốt bằng những thay đổi nhỏ.",
+      "original_price": 690000,
+      "sale_price": 590000,
+      "opening_stock": 15,
+      "featured": false
+    },
+    {
+      "isbn13": "9780804139298",
+      "title": "Zero to One",
+      "authors": [
+        "Peter Thiel",
+        "Blake Masters"
+      ],
+      "category": "Kinh tế",
+      "publisher": "Crown Currency",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2014,
+      "pages": 224,
+      "source": "https://www.penguinrandomhouse.com/books/234730/zero-to-one-by-peter-thiel-with-blake-masters/9780804139298/",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14858425-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL25648567M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: ghi chép về khởi nghiệp và xây dựng tương lai.",
+      "original_price": 620000,
+      "sale_price": 540000,
+      "opening_stock": 10,
+      "featured": false
+    },
+    {
+      "isbn13": "9780307887894",
+      "title": "The Lean Startup",
+      "authors": [
+        "Eric Ries"
+      ],
+      "category": "Kinh tế",
+      "publisher": "Crown Business",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2011,
+      "pages": 336,
+      "source": "https://openlibrary.org/books/OL24982481M/The_Lean_Startup",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/7104760-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: phương pháp khởi nghiệp tinh gọn.",
+      "original_price": 650000,
+      "sale_price": 560000,
+      "opening_stock": 10,
+      "featured": false
+    },
+    {
+      "isbn13": "9780066620992",
+      "title": "Good to Great",
+      "authors": [
+        "Jim Collins"
+      ],
+      "category": "Kinh tế",
+      "publisher": "HarperBusiness",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2001,
+      "pages": 300,
+      "source": "https://openlibrary.org/books/OL17035731M/Good_to_great",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14620216-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: vì sao một số công ty tạo bước nhảy vọt.",
+      "original_price": 680000,
+      "sale_price": 590000,
+      "opening_stock": 6,
+      "featured": false
+    },
+    {
+      "isbn13": "9780671027032",
+      "title": "How to Win Friends and Influence People",
+      "authors": [
+        "Dale Carnegie"
+      ],
+      "category": "Kỹ năng sống",
+      "publisher": "Pocket Books",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 1998,
+      "pages": 288,
+      "source": "https://openlibrary.org/books/OL7644947M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14548353-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL7644947M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: nghệ thuật giao tiếp và ứng xử.",
+      "original_price": 420000,
+      "sale_price": 360000,
+      "opening_stock": 20,
+      "featured": false
+    },
+    {
+      "isbn13": "9780062315007",
+      "title": "The Alchemist",
+      "authors": [
+        "Paulo Coelho"
+      ],
+      "category": "Văn học",
+      "publisher": "HarperCollins Publishers",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2014,
+      "pages": 208,
+      "source": "https://openlibrary.org/books/OL50208756M/The_Alchemist",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15091614-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: bản tiếng Anh của Nhà giả kim.",
+      "original_price": 390000,
+      "sale_price": 330000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9780156012195",
+      "title": "The Little Prince",
+      "authors": [
+        "Antoine de Saint-Exupéry"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "HMH Books for Young Readers",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2000,
+      "pages": 96,
+      "source": "https://openlibrary.org/books/OL25435833M/The_Little_Prince",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/7268667-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: câu chuyện về hoàng tử bé và những hành tinh.",
+      "original_price": 320000,
+      "sale_price": 280000,
+      "opening_stock": 14,
+      "featured": true
+    },
+    {
+      "isbn13": "9780451205360",
+      "title": "The Richest Man in Babylon",
+      "authors": [
+        "George S. Clason"
+      ],
+      "category": "Kinh tế",
+      "publisher": "Signet",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2004,
+      "pages": 144,
+      "source": "https://openlibrary.org/books/OL7574376M/The_Richest_Man_in_Babylon",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/292916-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: bài học tài chính qua các câu chuyện cổ.",
+      "original_price": 280000,
+      "sale_price": 240000,
+      "opening_stock": 16,
+      "featured": false
+    },
+    {
+      "isbn13": "9781501197277",
+      "title": "The Courage to Be Disliked",
+      "authors": [
+        "Ichirō Kishimi"
+      ],
+      "category": "Kỹ năng sống",
+      "publisher": "Atria Books",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2018,
+      "pages": 288,
+      "source": "https://openlibrary.org/books/OL26957069M/The_courage_to_be_disliked",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15129220-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: đối thoại về tâm lý học Adler.",
+      "original_price": 520000,
+      "sale_price": 450000,
+      "opening_stock": 11,
+      "featured": false
+    },
+    {
+      "isbn13": "9780446541466",
+      "title": "Start-up Nation",
+      "authors": [
+        "Dan Senor"
+      ],
+      "category": "Kinh tế",
+      "publisher": "Twelve",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2009,
+      "pages": 320,
+      "source": "https://openlibrary.org/books/OL23202532M/Start-up_nation",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/9844404-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: câu chuyện kinh tế khởi nghiệp của Israel.",
+      "original_price": 480000,
+      "sale_price": 410000,
+      "opening_stock": 5,
+      "featured": false
+    },
+    {
+      "isbn13": "9781625274496",
+      "title": "Blue Ocean Strategy, Expanded Edition",
+      "authors": [
+        "W. Chan Kim",
+        "Renée Mauborgne"
+      ],
+      "category": "Kinh tế",
+      "publisher": "Harvard Business Review Press",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2015,
+      "pages": 320,
+      "source": "https://openlibrary.org/books/OL27022286M/Blue_Ocean_Strategy_Expanded_Edition_How_to_Create_Uncontested_Market_Space_and_Make_the_Competition",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/8625150-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: tạo khoảng trống thị trường không cạnh tranh.",
+      "original_price": 790000,
+      "sale_price": 690000,
+      "opening_stock": 4,
+      "featured": false
+    },
+    {
+      "isbn13": "9781585424337",
+      "title": "Think and Grow Rich",
+      "authors": [
+        "Napoleon Hill"
+      ],
+      "category": "Kinh tế",
+      "publisher": "Jeremy P. Tarcher/Penguin",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2005,
+      "pages": 302,
+      "source": "https://openlibrary.org/books/OL23036869M/Think_and_grow_rich",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14830269-M.jpg?default=false",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Sách ngoại văn: các nguyên tắc làm giàu kinh điển.",
+      "original_price": 360000,
+      "sale_price": 300000,
+      "opening_stock": 3,
+      "featured": false
+    },
+    {
+      "isbn13": "9786041132016",
+      "title": "Cảm ơn người lớn",
+      "authors": [
+        "Nguyễn Nhật Ánh"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2018,
+      "pages": 264,
+      "source": "https://www.nxbtre.com.vn/sach/cam-on-nguoi-lon-44605.html",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/11326691-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL32701995M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Những người bạn thuở bé nhìn lại tuổi thơ và những đổi thay khi trưởng thành.",
+      "original_price": 120000,
+      "sale_price": 110000,
+      "opening_stock": 12,
+      "featured": true
+    },
+    {
+      "isbn13": "9786045800003",
+      "title": "An lạc từng bước chân",
+      "authors": [
+        "Thích Nhất Hạnh"
+      ],
+      "category": "Kỹ năng sống",
+      "publisher": "NXB Tổng hợp Thành phố Hồ Chí Minh",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2011,
+      "pages": 150,
+      "source": "https://openlibrary.org/books/OL31040424M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15092290-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL31040424M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Thực tập chánh niệm trong những sinh hoạt thường ngày.",
+      "original_price": 110000,
+      "sale_price": 88000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9781891667671",
+      "title": "Sen nở trời phương ngoại",
+      "authors": [
+        "Thích Nhất Hạnh"
+      ],
+      "category": "Lịch sử & Văn hóa",
+      "publisher": "Lá Bối",
+      "publisher_country": "Hoa Kỳ",
+      "language": "vi",
+      "year": 2001,
+      "pages": 336,
+      "source": "https://openlibrary.org/books/OL39485213M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15211246-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL39485213M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Những bài giảng và diễn giải của Thích Nhất Hạnh về kinh Pháp Hoa.",
+      "original_price": 180000,
+      "sale_price": 144000,
+      "opening_stock": 12,
+      "featured": false,
+      "metadata_crosscheck": "https://langmai.org/thich-nhat-hanh/cuoc-doi-thien-su-thich-nhat-hanh/xuat-ban-sach-di-gap-mua-xuan/phu-luc-2-nhung-tac-pham-cua-thay/"
+    },
+    {
+      "isbn13": "9786041015708",
+      "title": "Án mạng trên chuyến tàu tốc hành Phương Đông",
+      "authors": [
+        "Agatha Christie"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2012,
+      "pages": 297,
+      "source": "https://openlibrary.org/books/OL27168017M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14590046-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL27168017M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Thám tử Hercule Poirot điều tra một án mạng khi đoàn tàu bị tuyết giữ lại.",
+      "original_price": 180000,
+      "sale_price": 144000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786041168640",
+      "title": "Xa ngoài kia nơi loài tôm hát",
+      "authors": [
+        "Delia Owens"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2020,
+      "pages": 507,
+      "source": "https://openlibrary.org/books/OL34267693M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/12649624-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL34267693M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Cuộc sống của Kya ở vùng đầm lầy đan xen với cuộc điều tra một cái chết.",
+      "original_price": 260000,
+      "sale_price": 208000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786047703739",
+      "title": "Steve Jobs",
+      "authors": [
+        "Walter Isaacson"
+      ],
+      "category": "Lịch sử & Văn hóa",
+      "publisher": "NXB Thế Giới",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2011,
+      "pages": 693,
+      "source": "https://openlibrary.org/books/OL35346855M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15091625-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL35346855M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Tiểu sử về cuộc đời và sự nghiệp của người đồng sáng lập Apple.",
+      "original_price": 260000,
+      "sale_price": 208000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786041072947",
+      "title": "Những thành phố giấy",
+      "authors": [
+        "John Green"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2015,
+      "pages": 397,
+      "source": "https://openlibrary.org/books/OL38570882M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/12884443-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL38570882M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Quentin lần theo những manh mối để tìm người bạn vừa biến mất.",
+      "original_price": 180000,
+      "sale_price": 144000,
+      "opening_stock": 12,
+      "featured": false,
+      "metadata_crosscheck": "https://library.fpt.edu.vn/SearchBook/Detail?detail_id=9485"
+    },
+    {
+      "isbn13": "9786045901519",
+      "title": "Trò chơi vương quyền — 3B: Nước mắt sói tuyết",
+      "authors": [
+        "George R. R. Martin"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Lao Động",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2013,
+      "pages": 629,
+      "source": "https://openlibrary.org/books/OL32149638M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/10817020-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL32149638M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Các gia tộc tranh giành quyền lực trong thế giới giả tưởng Westeros.",
+      "original_price": 260000,
+      "sale_price": 208000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786041001107",
+      "title": "Di sản thừa kế",
+      "authors": [
+        "Christopher Paolini"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2012,
+      "pages": 572,
+      "source": "https://openlibrary.org/books/OL27159154M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/12487411-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL27159154M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Eragon và Saphira bước vào cuộc đối đầu quyết định vận mệnh của Alagaësia.",
+      "original_price": 260000,
+      "sale_price": 208000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786049819063",
+      "title": "Mèo chiến binh — Tập 2: Lửa và băng",
+      "authors": [
+        "Erin Hunter"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "NXB Hội Nhà Văn",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2019,
+      "pages": 373,
+      "source": "https://opac.nlv.gov.vn/pages/opac/wpid-detailbib-id-775044.html",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/10153445-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL9923973M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Mèo chiến binh Lửa Trái Tim đối diện thử thách và lòng trung thành với bộ tộc.",
+      "original_price": 180000,
+      "sale_price": 144000,
+      "opening_stock": 12,
+      "featured": false,
+      "metadata_crosscheck": "https://www.emiclib.com/Item/ItemDetail/1629000"
+    },
+    {
+      "isbn13": "9786049819476",
+      "title": "Mèo chiến binh — Tập 3: Bí mật rừng sâu",
+      "authors": [
+        "Erin Hunter"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "NXB Hội Nhà Văn",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2019,
+      "pages": 400,
+      "source": "https://openlibrary.org/books/OL3671505M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/10153483-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL3671505M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Những bí mật trong các bộ tộc mèo làm thay đổi tình bạn và lòng trung thành.",
+      "original_price": 260000,
+      "sale_price": 208000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786045317242",
+      "title": "Đừng để bồ câu thức khuya!",
+      "authors": [
+        "Mo Willems"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "NXB Hội Nhà Văn",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2014,
+      "pages": 35,
+      "source": "https://openlibrary.org/books/OL27222895M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14566616-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL27222895M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Chú bồ câu nghĩ ra hàng loạt lý do để xin thức thêm.",
+      "original_price": 110000,
+      "sale_price": 88000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9786041003453",
+      "title": "Bữa sáng ở Tiffany’s",
+      "authors": [
+        "Truman Capote"
+      ],
+      "category": "Văn học",
+      "publisher": "NXB Trẻ",
+      "publisher_country": "Việt Nam",
+      "language": "vi",
+      "year": 2012,
+      "pages": 170,
+      "source": "https://openlibrary.org/books/OL45612824M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14843380-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL45612824M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Một người kể chuyện nhớ lại Holly Golightly và cuộc sống của cô ở New York.",
+      "original_price": 110000,
+      "sale_price": 88000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9780142410370",
+      "title": "Matilda",
+      "authors": [
+        "Roald Dahl"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "Puffin",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2013,
+      "pages": 240,
+      "source": "https://openlibrary.org/books/OL32765147M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/11392318-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL32765147M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Cô bé ham đọc tìm cách bảo vệ mình và giúp cô giáo đối xử tốt với em.",
+      "original_price": 280000,
+      "sale_price": 240000,
+      "opening_stock": 12,
+      "featured": false,
+      "metadata_crosscheck": "https://catalog.freelibrary.org/Record/2011172/Description"
+    },
+    {
+      "isbn13": "9780375869020",
+      "title": "Wonder",
+      "authors": [
+        "R. J. Palacio"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "Alfred A. Knopf",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2012,
+      "pages": 315,
+      "source": "https://openlibrary.org/books/OL25025136M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/14303762-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL25025136M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Auggie bắt đầu đến trường và kết bạn trong một môi trường mới.",
+      "original_price": 280000,
+      "sale_price": 240000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9780312367541",
+      "title": "A Wrinkle in Time",
+      "authors": [
+        "Madeleine L’Engle"
+      ],
+      "category": "Thiếu nhi",
+      "publisher": "Square Fish",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2007,
+      "pages": 245,
+      "source": "https://openlibrary.org/books/OL20928925M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/6424934-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL20928925M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Meg và những người bạn đi tìm cha cô qua nhiều thế giới.",
+      "original_price": 280000,
+      "sale_price": 240000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9781524763138",
+      "title": "Becoming",
+      "authors": [
+        "Michelle Obama"
+      ],
+      "category": "Lịch sử & Văn hóa",
+      "publisher": "Crown",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2018,
+      "pages": 448,
+      "source": "https://openlibrary.org/books/OL26502526M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/12983462-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL26502526M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Hồi ký về gia đình, công việc và quãng thời gian sống tại Nhà Trắng.",
+      "original_price": 360000,
+      "sale_price": 320000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9780544272996",
+      "title": "What If?",
+      "authors": [
+        "Randall Munroe"
+      ],
+      "category": "Khoa học",
+      "publisher": "Houghton Mifflin Harcourt",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2014,
+      "pages": 303,
+      "source": "https://openlibrary.org/books/OL26327044M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/15247473-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL26327044M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Dùng khoa học để trả lời những câu hỏi giả định khác thường.",
+      "original_price": 280000,
+      "sale_price": 240000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9781101912379",
+      "title": "The Silk Roads",
+      "authors": [
+        "Peter Frankopan"
+      ],
+      "category": "Lịch sử & Văn hóa",
+      "publisher": "Vintage",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2017,
+      "pages": 672,
+      "source": "https://openlibrary.org/books/OL27385250M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/8848108-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL27385250M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Lịch sử trao đổi hàng hóa và tư tưởng trên các tuyến đường nối Á và Âu.",
+      "original_price": 360000,
+      "sale_price": 320000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9780374533557",
+      "title": "Thinking, Fast and Slow",
+      "authors": [
+        "Daniel Kahneman"
+      ],
+      "category": "Kỹ năng sống",
+      "publisher": "Farrar, Straus and Giroux",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2013,
+      "pages": 499,
+      "source": "https://openlibrary.org/books/OL26208390M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/7889800-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL26208390M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Cách con người ra quyết định nhanh bằng trực giác và chậm bằng suy xét.",
+      "original_price": 360000,
+      "sale_price": 320000,
+      "opening_stock": 12,
+      "featured": false
+    },
+    {
+      "isbn13": "9780593135204",
+      "title": "Project Hail Mary",
+      "authors": [
+        "Andy Weir"
+      ],
+      "category": "Văn học",
+      "publisher": "Ballantine Books",
+      "publisher_country": "Hoa Kỳ",
+      "language": "en",
+      "year": 2021,
+      "pages": 496,
+      "source": "https://openlibrary.org/books/OL30036715M",
+      "metadata_status": "verified",
+      "cover": {
+        "status": "edition-linked",
+        "url": "https://covers.openlibrary.org/b/id/12455001-M.jpg?default=false",
+        "edition_source": "https://openlibrary.org/books/OL30036715M",
+        "usage": "hotlink-guidance-only",
+        "usage_source": "https://openlibrary.org/dev/docs/api/covers"
+      },
+      "description": "Một phi hành gia phải tìm cách giải một vấn đề đe dọa sự sống trên Trái Đất.",
+      "original_price": 360000,
+      "sale_price": 320000,
+      "opening_stock": 12,
+      "featured": false
+    }
+  ],
+  "excluded_baseline_editions": {
+    "9786041158023": "Hồ sơ Open Library ghi tên tác giả ở trường NXB. Chờ đối chiếu với bản in cùng ISBN.",
+    "9786045855287": "Nguồn hiện có chưa tách rõ nhà xuất bản và đơn vị liên kết.",
+    "9780374275631": "Chưa chốt cách đối chiếu số trang đếm và độ dài bản in.",
+    "9780743269513": "Số trang hồ sơ khác seed P6-03. Chờ xác minh thêm trước khi đưa vào bộ QA.",
+    "9780060763282": "Số trang và dấu ấn nhà xuất bản hiện khác dữ liệu P6-03."
+  }
+}

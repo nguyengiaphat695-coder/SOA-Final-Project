@@ -311,8 +311,6 @@ async function loadMyOrders() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  await sessionReady; // access token is memory-only: restore it from the refresh cookie first
-  initLayout();
   const params = new URLSearchParams(window.location.search);
 
   document.getElementById("track-lookup-form").addEventListener("submit", (e) => {
@@ -325,6 +323,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("track-code-input").value = trackParam;
     lookupTrackingCode(trackParam);
   }
+
+  await sessionReady; // Access token is memory-only and needed for the private order history.
+  initLayout();
 
   document.getElementById("btn-close-detail-modal").addEventListener("click", () => {
     document.getElementById("order-detail-modal").classList.add("hidden");

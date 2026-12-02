@@ -4,10 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quản trị hệ thống — BookStore3P</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/utilities.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col bg-[#F0F0F0] text-gray-800">
@@ -21,41 +18,60 @@
     </div>
 
     <div id="admin-panel" class="hidden space-y-5">
-      <div class="bg-white rounded-2xl p-5 border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-extrabold text-gray-900">Bảng điều khiển Quản trị BookStore3P</h1>
-          <p class="text-xs text-gray-500 mt-0.5">Điều phối toàn bộ 4 dịch vụ nghiệp vụ: Kho sách, Đơn hàng, Vận đơn &amp; Thanh toán</p>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-          <div class="px-4 py-2 rounded-xl bg-red-50 border border-red-100">
-            <div id="kpi-books" class="text-lg font-black text-[#C92127]">—</div>
-            <div class="text-[11px] font-semibold text-gray-600">Đầu sách</div>
-          </div>
-          <div class="px-4 py-2 rounded-xl bg-blue-50 border border-blue-100">
-            <div id="kpi-orders" class="text-lg font-black text-blue-700">—</div>
-            <div class="text-[11px] font-semibold text-gray-600">Đơn hàng</div>
-          </div>
-          <div class="px-4 py-2 rounded-xl bg-indigo-50 border border-indigo-100">
-            <div id="kpi-shipments" class="text-lg font-black text-indigo-700">—</div>
-            <div class="text-[11px] font-semibold text-gray-600">Vận đơn</div>
-          </div>
-          <div class="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-100">
-            <div id="kpi-payments" class="text-lg font-black text-emerald-700">—</div>
-            <div class="text-[11px] font-semibold text-gray-600">Giao dịch cần đối soát</div>
-          </div>
-        </div>
+      <div class="bg-white rounded-2xl p-5 border border-gray-200">
+        <h1 class="text-xl font-extrabold">Quản trị BookStore3P</h1>
+        <p class="text-sm text-gray-600 mt-1">Xử lý đơn hàng, tồn kho và các việc cần theo dõi.</p>
       </div>
-
-      <div class="bg-white rounded-2xl p-2 border border-gray-200 shadow-sm flex flex-wrap gap-2">
-        <button type="button" data-admin-tab="books" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold bg-[#C92127] text-white">Sách &amp; Tồn kho</button>
+      <div class="admin-workspace">
+      <nav class="admin-nav" aria-label="Điều hướng quản trị">
+        <button type="button" data-admin-tab="work" aria-current="page" class="admin-tab px-4 py-2.5 text-sm font-bold bg-[#C92127] text-white">Việc cần xử lý</button>
+        <button type="button" data-admin-tab="books" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Sách &amp; Tồn kho</button>
         <button type="button" data-admin-tab="orders" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Đơn hàng</button>
         <button type="button" data-admin-tab="vouchers" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Mã giảm giá</button>
         <button type="button" data-admin-tab="shipments" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Vận đơn &amp; Giao hàng</button>
         <button type="button" data-admin-tab="payments" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Thanh toán &amp; Đối soát COD</button>
         <button type="button" data-admin-tab="reviews" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Đánh giá</button>
-      </div>
+        <button type="button" data-admin-tab="catalog" class="admin-tab px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100">Danh mục sách</button>
+        <button type="button" data-admin-tab="mail" class="admin-tab px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100">Thông báo</button>
+      </nav>
+      <div class="admin-content">
+        <section id="tab-work" class="admin-section bg-white rounded-2xl p-5 border border-gray-200 space-y-4">
+          <div class="store-section-head"><h2>Việc cần xử lý</h2><button id="btn-refresh-queues" class="store-text-link" type="button">Tải lại</button></div>
+          <div id="admin-queues" class="admin-queue-grid" aria-live="polite">Đang tải hàng đợi…</div>
+          <div id="admin-low-stock" class="hidden border-t pt-4" aria-live="polite"></div>
+        </section>
+        <section id="tab-catalog" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 space-y-4">
+          <h2 class="font-extrabold">Tác giả, thể loại và nhà xuất bản</h2>
+          <form id="admin-catalog-form" class="grid sm:grid-cols-2 gap-3">
+            <label class="text-sm">Nhóm
+              <select id="admin-catalog-kind" class="block w-full border rounded-lg p-2">
+                <option value="authors">Tác giả</option><option value="categories">Thể loại</option><option value="publishers">Nhà xuất bản</option>
+              </select>
+            </label>
+            <label class="text-sm">Tên <input name="name" required maxlength="180" class="block w-full border rounded-lg p-2" /></label>
+            <label class="text-sm"><span id="admin-catalog-extra">Thông tin phân biệt</span><input name="extra" maxlength="300" class="block w-full border rounded-lg p-2" /></label>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="store-button">Lưu danh mục</button>
+              <button id="admin-catalog-clear" type="button" class="border rounded-lg px-3 py-2">Thêm mới</button>
+            </div>
+          </form>
+          <p id="admin-catalog-feedback" role="status" class="text-sm"></p>
+          <div id="admin-catalog-items" class="divide-y" aria-live="polite"></div>
+        </section>
+        <section id="tab-mail" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 space-y-4">
+          <div class="store-section-head"><h2>Thông báo qua email</h2>
+            <label class="text-sm">Trạng thái
+              <select id="admin-mail-status" class="border rounded-lg p-2">
+                <option value="FAILED">Gửi lỗi</option><option value="">Tất cả</option><option value="PENDING">Đang chờ</option>
+                <option value="SENT">Đã gửi</option><option value="SKIPPED">Bỏ qua</option><option value="CANCELLED">Đã hủy</option>
+              </select>
+            </label>
+          </div>
+          <p id="admin-mail-feedback" role="status" class="text-sm"></p>
+          <div id="admin-mail-items" class="divide-y" aria-live="polite"></div>
+        </section>
 
-      <section id="tab-books" class="admin-section bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
+      <section id="tab-books" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2">
             <input id="admin-book-q" type="text" placeholder="Tìm tên sách, tác giả, ISBN..." class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#C92127]" />
@@ -100,12 +116,12 @@
             <option value="to_pack">Hàng đợi cần đóng gói</option>
             <option value="returning">Hàng hoàn chờ kiểm tra</option>
             <option value="failed">Đơn tạo thất bại (FAILED)</option>
-            <option value="PENDING_PAYMENT">PENDING_PAYMENT</option>
-            <option value="CONFIRMED">CONFIRMED</option>
-            <option value="PROCESSING">PROCESSING</option>
-            <option value="SHIPPING">SHIPPING</option>
-            <option value="DELIVERED">DELIVERED</option>
-            <option value="CANCELLED">CANCELLED</option>
+            <option value="PENDING_PAYMENT">Chờ thanh toán</option>
+            <option value="CONFIRMED">Đã xác nhận</option>
+            <option value="PROCESSING">Đang đóng gói</option>
+            <option value="SHIPPING">Đang giao</option>
+            <option value="DELIVERED">Đã giao</option>
+            <option value="CANCELLED">Đã hủy</option>
           </select>
           <button id="btn-search-admin-orders" type="button" class="px-4 py-2 rounded-xl bg-gray-800 text-white text-xs font-bold">Lọc đơn hàng</button>
         </div>
@@ -148,15 +164,15 @@
           <input id="admin-ship-q" type="text" placeholder="Tìm mã vận đơn, mã đơn, người nhận..." class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#C92127] min-w-[260px]" />
           <select id="admin-ship-status" class="px-3.5 py-2 rounded-xl border border-gray-300 text-sm bg-white focus:outline-none focus:border-[#C92127]">
             <option value="">Tất cả trạng thái vận đơn</option>
-            <option value="READY_TO_SHIP">READY_TO_SHIP</option>
-            <option value="PICKED_UP">PICKED_UP</option>
-            <option value="IN_TRANSIT">IN_TRANSIT</option>
-            <option value="OUT_FOR_DELIVERY">OUT_FOR_DELIVERY</option>
-            <option value="DELIVERED">DELIVERED</option>
-            <option value="DELIVERY_FAILED">DELIVERY_FAILED</option>
-            <option value="RETURNING">RETURNING</option>
-            <option value="RETURNED">RETURNED</option>
-            <option value="CANCELLED">CANCELLED</option>
+            <option value="READY_TO_SHIP">Sẵn sàng bàn giao</option>
+            <option value="PICKED_UP">Đã bàn giao</option>
+            <option value="IN_TRANSIT">Đang vận chuyển</option>
+            <option value="OUT_FOR_DELIVERY">Đang giao</option>
+            <option value="DELIVERED">Đã giao</option>
+            <option value="DELIVERY_FAILED">Giao thất bại</option>
+            <option value="RETURNING">Đang chuyển hoàn</option>
+            <option value="RETURNED">Đã hoàn hàng</option>
+            <option value="CANCELLED">Đã hủy</option>
           </select>
           <button id="btn-search-admin-shipments" type="button" class="px-4 py-2 rounded-xl bg-gray-800 text-white text-xs font-bold">Lọc vận đơn</button>
         </div>
@@ -243,8 +259,29 @@
           </div>
         </div>
       </section>
+      </div>
+      </div>
     </div>
   </main>
+
+  <dialog id="payment-resolution" class="rounded-xl border border-gray-300 shadow-xl p-5 w-full max-w-lg">
+    <form id="payment-resolution-form" class="grid gap-3 text-sm">
+      <h2 class="font-extrabold text-lg">Chốt giao dịch VNPay</h2>
+      <label>Kết quả <select name="result" class="block w-full border rounded p-2"><option value="FAILED">Thanh toán thất bại</option><option value="PAID">Đã thanh toán</option></select></label>
+      <label>Tham chiếu bằng chứng <input name="reference" minlength="3" maxlength="100" required class="block w-full border rounded p-2" /></label>
+      <div id="payment-paid-fields" class="hidden grid gap-2">
+        <label>Số giao dịch VNPay <input name="transaction_no" inputmode="numeric" pattern="[0-9]{1,20}" class="block w-full border rounded p-2" /></label>
+        <label>Số tiền thực tế (₫) <input name="amount" type="number" min="5000" class="block w-full border rounded p-2" /></label>
+        <label>Thời điểm thanh toán (UTC+7) <input name="paid_at" type="datetime-local" step="1" class="block w-full border rounded p-2" /></label>
+      </div>
+      <label>Ghi chú <textarea name="note" maxlength="390" rows="2" class="block w-full border rounded p-2"></textarea></label>
+      <p id="payment-resolution-feedback" role="status" class="text-rose-800"></p>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button id="payment-resolution-close" type="button" class="border rounded px-3 py-2">Đóng</button>
+        <button type="submit" class="store-button">Ghi nhận kết quả</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="book-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4">
@@ -278,7 +315,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold text-gray-700 mb-1">URL ảnh bìa</label>
-          <input id="bf-cover" type="text" required value="/assets/covers/de-men-phieu-luu-ky.svg" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+          <input id="bf-cover" type="text" maxlength="500" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
         </div>
         <div>
           <label class="block text-xs font-bold text-gray-700 mb-1">Thể loại</label>
@@ -295,8 +332,8 @@
         <div>
           <label class="block text-xs font-bold text-gray-700 mb-1">Số trang / Khối lượng (g)</label>
           <div class="grid grid-cols-2 gap-2">
-            <input id="bf-pages" type="number" required min="1" value="250" placeholder="Trang" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
-            <input id="bf-weight" type="number" required min="1" value="320" placeholder="Gram" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+            <input id="bf-pages" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
+            <input id="bf-weight" type="number" required min="1" class="w-full px-3 py-2 rounded-xl border border-gray-300" />
           </div>
         </div>
         <div>

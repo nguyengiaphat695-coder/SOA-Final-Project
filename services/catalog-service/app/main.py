@@ -22,7 +22,7 @@ configure_logging("catalog-service")
 async def lifespan(_: FastAPI):
     # Schema is owned by Alembic (app/migrate.py runs before uvicorn); the service never creates tables itself.
     async with AsyncSessionLocal() as session:
-        await seed_catalog_data(session)
+        await seed_catalog_data(session, curated=settings.catalog_demo_profile)
     try:
         yield
     finally:

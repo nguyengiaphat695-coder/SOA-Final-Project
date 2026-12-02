@@ -1,5 +1,6 @@
 import { apiFetch, isAdmin, requireAuth, sessionReady } from "./api.js";
 import { bindAdminReviews } from "./reviews.js";
+import { bindAdminWork } from "./admin-work.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -33,6 +34,8 @@ const pageState = { books: 1, orders: 1, shipments: 1, payments: 1 };
 function switchAdminTab(tabName) {
   document.querySelectorAll(".admin-tab").forEach((btn) => {
     const active = btn.dataset.adminTab === tabName;
+    if (active) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
     btn.className = active
       ? "admin-tab px-4 py-2.5 rounded-xl text-sm font-bold bg-[#C92127] text-white"
       : "admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100";
@@ -134,7 +137,6 @@ async function loadAdminBooks() {
   if (q) qs.set("q", q);
 
   const data = await apiFetch(`/api/v1/admin/books?${qs.toString()}`);
-  document.getElementById("kpi-books").textContent = String(data.total);
   cachedBooks = (data.items || []).map((b) => ({ ...normalizeBook(b), held: b.held || 0 }));
   loadLowStock();
 
@@ -249,14 +251,14 @@ function openBookModal(book = null, isEdit = false) {
   document.getElementById("bf-id").value = book ? book.id : "";
   document.getElementById("bf-isbn").value = book ? book.isbn : "";
   document.getElementById("bf-title").value = book ? book.title : "";
-  document.getElementById("bf-cover").value = book ? book.cover_url : "/assets/covers/de-men-phieu-luu-ky.svg";
+  document.getElementById("bf-cover").value = book?.cover_url || "";
   if (book) {
     document.getElementById("bf-category").value = book.category_id;
     document.getElementById("bf-publisher").value = book.publisher_id;
   }
-  document.getElementById("bf-year").value = book ? String(book.publish_year) : "2025";
-  document.getElementById("bf-pages").value = book ? String(book.pages) : "250";
-  document.getElementById("bf-weight").value = book ? String(book.weight_grams) : "320";
+  document.getElementById("bf-year").value = book?.publish_year ?? "";
+  document.getElementById("bf-pages").value = book?.pages ?? "";
+  document.getElementById("bf-weight").value = book?.weight_grams ?? "";
   document.getElementById("bf-orig-price").value = book ? String(book.original_price) : "120000";
   document.getElementById("bf-sale-price").value = book ? String(book.sale_price) : "96000";
   document.getElementById("bf-threshold").value = book && book.low_stock_threshold != null ? String(book.low_stock_threshold) : "5";
@@ -278,7 +280,6 @@ async function loadAdminOrders() {
   else if (statusFilter) qs.set("status", statusFilter);
 
   const data = await apiFetch(`/api/v1/admin/orders?${qs.toString()}`);
-  document.getElementById("kpi-orders").textContent = String(data.total);
   const tbody = document.getElementById("admin-orders-tbody");
 
   tbody.innerHTML = (data.items || [])
@@ -527,7 +528,6 @@ async function loadAdminShipments() {
   if (statusFilter) qs.set("status", statusFilter);
 
   const data = await apiFetch(`/api/v1/admin/shipments?${qs.toString()}`);
-  document.getElementById("kpi-shipments").textContent = String(data.total);
   const tbody = document.getElementById("admin-shipments-tbody");
 
   tbody.innerHTML = (data.items || [])
@@ -608,8 +608,11 @@ async function loadAdminPayments() {
   const tbody = document.getElementById("admin-payments-tbody");
   try {
     const data = await apiFetch(`/api/v1/admin/payments/attempts?${qs}`);
-    document.getElementById("kpi-payments").textContent = String(data.total);
-    tbody.innerHTML = data.items.length ? data.items.map((p) => `
+    tbody.innerHTML = data.items.length ? data.items.map((p) => {
+      const conflict = p.review_flag === "CONFLICT" && ["FAILED", "EXPIRED"].includes(p.status);
+      const canQuery = p.status === "UNCERTAIN" || conflict;
+      const canResolve = canQuery && Date.now() - Date.parse(p.created_at) >= 7 * 86400000;
+      return `
       <tr class="hover:bg-gray-50/70">
         <td class="p-3 text-xs">
           <div class="font-mono font-bold text-gray-900">${escapeHtml(p.txn_ref)}</div>
@@ -620,12 +623,35 @@ async function loadAdminPayments() {
         <td class="p-3 text-xs">${escapeHtml(p.review_flag || "—")}</td>
         <td class="p-3 text-center">${renderBadge(p.status, "payment")}</td>
         <td class="p-3 text-right">
-          ${p.status === "UNCERTAIN" || (p.review_flag === "CONFLICT" && ["FAILED", "EXPIRED"].includes(p.status))
+          ${canQuery
             ? `<button type="button" data-reconcile="${escapeHtml(p.attempt_id)}" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold">Đối soát</button>`
-            : "—"}
+            : ""}
+          ${canResolve ? `<button type="button" data-resolve="${escapeHtml(p.attempt_id)}" class="store-text-link">Chốt thủ công</button>` : ""}
+          ${p.review_flag ? `<button type="button" data-acknowledge="${escapeHtml(p.attempt_id)}" class="store-text-link">Đã xem xét</button>` : ""}
         </td>
       </tr>
-    `).join("") : '<tr><td colspan="6" class="p-4 text-center text-gray-500">Không có giao dịch trong hàng đợi.</td></tr>';
+    `; }).join("") : '<tr><td colspan="6" class="p-4 text-center text-gray-500">Không có giao dịch trong hàng đợi.</td></tr>';
+    tbody.querySelectorAll("[data-resolve]").forEach((btn) => {
+      btn.addEventListener("click", () => openPaymentResolution(data.items.find((row) => row.attempt_id === btn.dataset.resolve)));
+    });
+    tbody.querySelectorAll("[data-acknowledge]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const note = window.prompt("Ghi chú xem xét giao dịch (ít nhất 3 ký tự)");
+        if (note === null) return;
+        if (note.trim().length < 3) { showToast("Vui lòng nhập ghi chú.", "error"); return; }
+        btn.disabled = true;
+        try {
+          await apiFetch(`/api/v1/admin/payments/attempts/${btn.dataset.acknowledge}/acknowledge`, {
+            method: "POST", body: JSON.stringify({ note: note.trim() }),
+          });
+          await loadAdminPayments();
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
     tbody.querySelectorAll("[data-reconcile]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         btn.disabled = true;
@@ -647,6 +673,52 @@ async function loadAdminPayments() {
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-rose-700">${escapeHtml(err.message || "Không tải được hàng đợi đối soát")}</td></tr>`;
   }
+}
+
+function openPaymentResolution(attempt) {
+  const dialog = document.getElementById("payment-resolution");
+  const form = document.getElementById("payment-resolution-form");
+  const feedback = document.getElementById("payment-resolution-feedback");
+  function showRequiredEvidence() {
+    const paid = form.elements.result.value === "PAID";
+    document.getElementById("payment-paid-fields").classList.toggle("hidden", !paid);
+    for (const name of ["transaction_no", "amount", "paid_at"]) form.elements[name].required = paid;
+  }
+  form.reset();
+  form.elements.amount.value = String(attempt.amount);
+  if (attempt.status !== "UNCERTAIN") form.elements.result.value = "PAID";
+  form.elements.result.options[0].disabled = attempt.status !== "UNCERTAIN";
+  feedback.textContent = "";
+  form.elements.result.onchange = showRequiredEvidence;
+  showRequiredEvidence();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const data = new FormData(form);
+      const result = data.get("result");
+      const evidence = { reference: data.get("reference").trim(), note: data.get("note").trim() };
+      if (result === "PAID") {
+        evidence.txn_ref = attempt.txn_ref;
+        evidence.amount = Number(data.get("amount"));
+        evidence.transaction_no = data.get("transaction_no");
+        evidence.paid_at = data.get("paid_at") + "+07:00";
+      }
+      await apiFetch(`/api/v1/admin/payments/attempts/${attempt.attempt_id}/resolve`, {
+        method: "POST", body: JSON.stringify({ result, evidence }),
+      });
+      dialog.close();
+      showToast("Đã ghi nhận kết quả đối soát.");
+      await loadAdminPayments();
+    } catch (err) {
+      feedback.textContent = err.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  document.getElementById("payment-resolution-close").onclick = () => dialog.close();
+  dialog.showModal();
 }
 
 function updateFailureField() {
@@ -699,13 +771,51 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("admin-panel").classList.remove("hidden");
   const loadReviews = bindAdminReviews();
+  const work = bindAdminWork({ navigate, reloadMeta: loadMetaLists });
+
+  async function openTab(tab) {
+    switchAdminTab(tab);
+    const loaders = {
+      work: work.loadQueues, books: loadAdminBooks, orders: loadAdminOrders, shipments: loadAdminShipments,
+      vouchers: loadAdminVouchers, payments: () => Promise.all([loadAdminPayments(), loadFulfillmentPayments()]),
+      reviews: loadReviews, catalog: work.loadCollections, mail: work.loadMail,
+    };
+    try {
+      await loaders[tab]();
+    } catch (err) {
+      showToast(err.message || "Chưa tải được dữ liệu quản trị.", "error");
+    }
+  }
+
+  async function navigate(queue) {
+    if (queue === "pack" || queue === "return") {
+      document.getElementById("admin-order-q").value = "";
+      document.getElementById("admin-order-status").value = queue === "pack" ? "to_pack" : "returning";
+      pageState.orders = 1;
+      return openTab("orders");
+    }
+    if (queue.startsWith("ship:")) {
+      document.getElementById("admin-ship-q").value = "";
+      document.getElementById("admin-ship-status").value = queue.split(":")[1];
+      pageState.shipments = 1;
+      return openTab("shipments");
+    }
+    if (queue === "mail") {
+      document.getElementById("admin-mail-status").value = "FAILED";
+      return openTab("mail");
+    }
+    if (queue === "uncertain") {
+      document.getElementById("admin-pay-status").value = "UNCERTAIN";
+      pageState.payments = 1;
+    }
+    await openTab("payments");
+    if (queue === "refund" || queue === "cod") {
+      document.getElementById(queue === "refund" ? "admin-refund-items" : "admin-cod-form").scrollIntoView({ block: "nearest" });
+    }
+  }
 
   document.querySelectorAll(".admin-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      switchAdminTab(btn.dataset.adminTab);
-      if (btn.dataset.adminTab === "payments") loadFulfillmentPayments();
-      if (btn.dataset.adminTab === "reviews") loadReviews();
-    });
+    btn.addEventListener("click", () => openTab(btn.dataset.adminTab));
   });
 
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -939,8 +1049,5 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  await loadMetaLists();
-  // Load operational tabs independently.
-  const results = await Promise.allSettled([loadAdminBooks(), loadAdminOrders(), loadAdminVouchers(), loadAdminShipments(), loadAdminPayments()]);
-  results.filter((r) => r.status === "rejected").forEach((r) => console.warn("admin tab", r.reason));
+  await Promise.allSettled([loadMetaLists(), openTab("work")]);
 });

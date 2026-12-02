@@ -3,13 +3,13 @@ import { initBookReviews } from "./reviews.js";
 import {
   bindFallbackImages,
   escapeHtml,
-  FALLBACK_COVER,
   formatVnd,
   initLayout,
   normalizeBook,
   refreshCartBadge,
   renderBookCard,
   showToast,
+  showMissingCover,
 } from "./ui.js";
 
 let currentBook = null;
@@ -107,8 +107,23 @@ function renderBookDetail(book) {
   `;
 
   const coverImg = document.getElementById("detail-cover");
-  coverImg.src = book.cover_url || FALLBACK_COVER;
   coverImg.alt = book.title;
+  if (book.cover_url) {
+    coverImg.addEventListener("error", () => showMissingCover(coverImg, true), { once: true });
+    coverImg.src = book.cover_url;
+    if (book.cover_url.startsWith("https://covers.openlibrary.org/")) {
+      const credit = document.getElementById("detail-cover-credit");
+      const link = document.createElement("a");
+      link.href = `https://openlibrary.org/isbn/${encodeURIComponent(book.isbn)}`;
+      link.rel = "noreferrer";
+      link.className = "underline";
+      link.textContent = "Bìa từ Open Library";
+      credit.append(link);
+      credit.classList.remove("hidden");
+    }
+  } else {
+    showMissingCover(coverImg);
+  }
   bindFallbackImages(document);
 
   const discountBadge = document.getElementById("detail-discount-badge");
@@ -170,7 +185,7 @@ function renderBookDetail(book) {
   }
 
   document.getElementById("book-description").textContent =
-    book.description || "Đang cập nhật mô tả chi tiết cho tựa sách này.";
+    book.description || "Chưa có bài giới thiệu cho ấn bản này.";
 
   const specs = [
     ["Mã ISBN", book.isbn],
@@ -180,7 +195,7 @@ function renderBookDetail(book) {
     ["Nhà xuất bản", book.publisher_name],
     ["Năm xuất bản", String(book.publish_year)],
     ["Số trang", `${book.pages} trang`],
-    ["Trọng lượng", `${book.weight_grams} gram`],
+    ["Trọng lượng tính phí (demo)", `${book.weight_grams} gram`],
     ["Giá bìa", formatVnd(book.original_price)],
   ];
   document.getElementById("book-specs").innerHTML = specs

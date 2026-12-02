@@ -25,6 +25,7 @@ const state = {
 
 let categories = [];
 let publishers = [];
+let catalogRequest = 0;
 
 function syncInputsFromState() {
   document.getElementById("filter-q").value = state.q;
@@ -179,24 +180,47 @@ async function loadMetadata() {
   }
 }
 
-async function loadFeaturedBooks() {
+async function bindHomeShelf() {
   const grid = document.getElementById("featured-grid");
-  const section = document.getElementById("featured-section");
-  if (!grid || !section) return;
-  try {
-    const data = await apiFetch("/api/v1/books?featured=true&page=1&size=6");
-    if (!data.items || data.items.length === 0) {
-      section.classList.add("hidden");
-      return;
+  const buttons = [...document.querySelectorAll("[data-shelf]")];
+  const browse = document.getElementById("btn-view-featured");
+  let selected = "featured";
+  let source;
+  let rated;
+
+  async function select(name) {
+    selected = name;
+    buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.shelf === name)));
+    grid.innerHTML = '<p class="col-span-full text-sm">Đang tải sách…</p>';
+    try {
+      if (name === "rating") {
+        rated ||= (await apiFetch("/api/v1/books?sort=rating&size=6")).items.filter((book) => book.rating_count > 0);
+      } else {
+        source ||= await apiFetch("/api/v1/books/home");
+      }
+      if (selected !== name) return;
+      const items = name === "rating" ? rated : source[name].slice(0, 6);
+      grid.innerHTML = items.map((book) => renderBookCard(book, true)).join("")
+        || '<p class="col-span-full text-sm text-gray-600">Chưa có sách trong mục này.</p>';
+      bindFallbackImages(grid);
+    } catch (err) {
+      if (selected === name) grid.textContent = err.message || "Chưa tải được sách.";
     }
-    grid.innerHTML = data.items.map((book) => renderBookCard(book, true)).join("");
-    bindFallbackImages(grid);
-  } catch {
-    section.classList.add("hidden");
   }
+  buttons.forEach((button) => button.addEventListener("click", () => select(button.dataset.shelf)));
+  browse.addEventListener("click", () => {
+    state.featured = selected === "featured";
+    state.sort = selected === "bestsellers" ? "bestseller" : selected === "rating" ? "rating" : "newest";
+    state.page = 1;
+    syncInputsFromState();
+    loadBooks();
+    document.getElementById("catalog-section").scrollIntoView();
+  });
+  await select(selected);
 }
 
 async function loadBooks() {
+  const request = ++catalogRequest;
   const grid = document.getElementById("books-grid");
   const countEl = document.getElementById("books-count");
   const pagEl = document.getElementById("pagination");
@@ -235,6 +259,7 @@ async function loadBooks() {
 
   try {
     const data = await apiFetch(`/api/v1/books?${api.toString()}`);
+    if (request !== catalogRequest) return;
     countEl.textContent = `Hiển thị ${data.items.length} / ${data.total} tựa sách`;
     if (!data.items || data.items.length === 0) {
       grid.innerHTML = `
@@ -258,6 +283,7 @@ async function loadBooks() {
       document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
     });
   } catch (err) {
+    if (request !== catalogRequest) return;
     countEl.textContent = "Lỗi tải dữ liệu";
     grid.innerHTML = `<div class="col-span-full bg-rose-50 text-rose-700 p-6 rounded-2xl border border-rose-200 text-sm">${escapeHtml(err.message || "Không thể kết nối Catalog Service")}</div>`;
     pagEl.innerHTML = "";
@@ -314,14 +340,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-reset-filters").addEventListener("click", resetFilters);
 
-  document.getElementById("btn-view-featured").addEventListener("click", () => {
-    state.featured = true;
-    state.page = 1;
-    syncInputsFromState();
-    loadBooks();
-    document.getElementById("catalog-section")?.scrollIntoView({ behavior: "smooth" });
-  });
-
   document.querySelectorAll(".price-preset").forEach((btn) => {
     btn.addEventListener("click", () => {
       const [minP, maxP] = btn.dataset.priceRange.split("-");
@@ -334,5 +352,5 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   await loadMetadata();
-  await Promise.all([loadFeaturedBooks(), loadBooks()]);
+  await Promise.all([bindHomeShelf(), loadBooks()]);
 });

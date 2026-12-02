@@ -154,16 +154,16 @@ export function initLayout(options = {}) {
         <div class="flex items-center gap-3">
           ${
             user.role === "admin"
-              ? `<a href="/admin.html" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-900 font-bold text-xs hover:bg-amber-300 transition">
+              ? `<a href="/admin.html" class="inline-flex items-center gap-1.5 text-gray-800 font-bold text-xs hover:text-[#C92127]">
                   <span>Quản trị</span>
                 </a>`
               : ""
           }
-          <a href="/orders.html" class="flex flex-col items-center text-gray-700 hover:text-[#C92127] transition text-xs font-medium">
+          <a href="/orders.html" aria-label="Đơn hàng" class="flex flex-col items-center text-gray-700 hover:text-[#C92127] transition text-xs font-medium">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             <span class="hidden sm:inline">Đơn hàng</span>
           </a>
-          <a href="/account.html" class="flex flex-col items-center text-gray-700 hover:text-[#C92127] transition text-xs font-medium">
+          <a href="/account.html" aria-label="Tài khoản" class="flex flex-col items-center text-gray-700 hover:text-[#C92127] transition text-xs font-medium">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
             <span class="hidden sm:inline max-w-[100px] truncate">${escapeHtml(user.full_name)}</span>
           </a>
@@ -176,43 +176,41 @@ export function initLayout(options = {}) {
         <div class="flex items-center gap-2">
           <a href="/login.html" class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:text-[#C92127] hover:bg-red-50 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-            <span>Đăng nhập / Đăng ký</span>
+            <span>Đăng nhập</span>
           </a>
         </div>
       `;
 
     headerMount.innerHTML = `
-      <div class="bg-[#C92127] text-white text-xs py-1.5">
+      <div class="store-topline text-xs">
         <div class="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium">BookStore3P — Giao hàng toàn quốc • Miễn phí vận chuyển cho đơn từ 300.000 ₫</span>
+          <span class="font-medium">Website demo • Giá và tồn kho minh họa</span>
           <div class="flex items-center gap-4">
             <a href="/orders.html" class="hover:underline">Tra cứu vận đơn</a>
-            <span class="opacity-60">|</span>
-            <span>Hỗ trợ VNPay &amp; COD</span>
           </div>
         </div>
       </div>
       <header class="bg-white shadow-sm sticky top-0 z-40 border-b border-gray-200">
-        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="store-header-inner max-w-7xl mx-auto px-4 py-3">
           <a href="/" class="flex items-center gap-2.5 shrink-0">
-            <div class="w-10 h-10 rounded-xl bg-[#C92127] flex items-center justify-center text-white font-black text-lg shadow-sm">3P</div>
+            <div class="store-brand-mark w-9 h-9 rounded-lg flex items-center justify-center font-bold" aria-hidden="true">3P</div>
             <div>
-              <div class="text-xl font-extrabold tracking-tight text-[#C92127] leading-none">BookStore3P</div>
-              <div class="text-[11px] font-medium text-gray-500 mt-0.5">Nhà sách trực tuyến chính hãng</div>
+              <div class="store-wordmark leading-none">BookStore3P</div>
             </div>
           </a>
 
-          <form id="header-search-form" class="flex-1 max-w-2xl flex items-center">
+          <form id="header-search-form" class="store-header-search" role="search">
             <div class="relative w-full flex">
               <input
                 id="header-search-input"
                 type="text"
                 value="${escapeHtml(initialQuery)}"
-                placeholder="Tìm kiếm tên sách, tác giả, mã ISBN..."
+                placeholder="Tên sách, tác giả, ISBN…"
+                aria-label="Tìm sách"
                 class="w-full pl-4 pr-24 py-2.5 rounded-xl border-2 border-[#C92127] text-sm focus:outline-none focus:ring-2 focus:ring-red-200 bg-white"
               />
               <button
-                type="submit"
+                type="submit" aria-label="Tìm"
                 class="absolute right-1.5 top-1.5 bottom-1.5 px-4 rounded-lg bg-[#C92127] hover:bg-[#A61B20] text-white text-sm font-semibold flex items-center gap-1 transition"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 105.64 5.64a7.5 7.5 0 0011.01 11.01z"/></svg>
@@ -221,8 +219,8 @@ export function initLayout(options = {}) {
             </div>
           </form>
 
-          <div class="flex items-center gap-4 shrink-0">
-            <a href="/cart.html" class="relative flex flex-col items-center text-gray-700 hover:text-[#C92127] transition text-xs font-medium">
+          <div class="store-header-links flex items-center gap-4 shrink-0">
+            <a href="/cart.html" aria-label="Giỏ hàng" class="relative flex flex-col items-center text-gray-700 hover:text-[#C92127] transition text-xs font-medium">
               <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
               <span class="hidden sm:inline">Giỏ hàng</span>
               <span id="header-cart-count" class="hidden absolute -top-1.5 -right-2 bg-[#C92127] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">0</span>
@@ -261,43 +259,23 @@ export function initLayout(options = {}) {
 
   if (footerMount) {
     footerMount.innerHTML = `
-      <footer class="bg-white border-t border-gray-200 mt-12">
-        <div class="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 md:grid-cols-4 gap-6 text-sm text-gray-600">
+      <footer class="store-footer">
+        <div class="max-w-7xl mx-auto px-4 py-8 grid sm:grid-cols-3 gap-6 text-sm">
           <div>
-            <div class="text-lg font-extrabold text-[#C92127] mb-2">BookStore3P</div>
-            <p class="text-xs leading-relaxed text-gray-500">
-              Hệ thống nhà sách trực tuyến xây dựng trên kiến trúc Microservices, cung cấp sách bản quyền từ các nhà xuất bản uy tín tại Việt Nam.
-            </p>
+            <div class="font-bold text-xl mb-2">BookStore3P</div>
+            <small>Nhà sách trực tuyến. Dữ liệu kinh doanh phục vụ demo đồ án SOA.</small>
           </div>
-          <div>
-            <div class="font-bold text-gray-800 mb-2">Dịch vụ khách hàng</div>
-            <ul class="space-y-1.5 text-xs">
-              <li><a href="/" class="hover:text-[#C92127]">Danh mục sách mới</a></li>
-              <li><a href="/cart.html" class="hover:text-[#C92127]">Giỏ hàng của tôi</a></li>
-              <li><a href="/orders.html" class="hover:text-[#C92127]">Theo dõi đơn hàng &amp; Vận đơn</a></li>
-              <li><a href="/account.html" class="hover:text-[#C92127]">Sổ địa chỉ giao hàng</a></li>
-            </ul>
+          <nav class="space-y-2" aria-label="Mua sách">
+            <div class="font-bold">Mua sách</div>
+            <a class="block" href="/#catalog-section">Danh mục sách</a>
+            <a class="block" href="/cart.html">Giỏ hàng</a>
+            <a class="block" href="/account.html">Tài khoản và địa chỉ</a>
+          </nav>
+          <div class="space-y-2">
+            <div class="font-bold">Đơn hàng</div>
+            <a class="block" href="/orders.html">Đơn hàng và tra cứu vận đơn</a>
+            <small class="block">Giao hàng, thu COD và hoàn tiền đều mô phỏng. VNPay dùng Sandbox.</small>
           </div>
-          <div>
-            <div class="font-bold text-gray-800 mb-2">Chính sách giao vận</div>
-            <ul class="space-y-1.5 text-xs text-gray-500">
-              <li>Nội thành TP.HCM &amp; Hà Nội: 18.000 ₫ (1–2 ngày)</li>
-              <li>Tỉnh lân cận: 28.000 ₫ (2–3 ngày)</li>
-              <li>Toàn quốc: 35.000 ₫ (3–5 ngày)</li>
-              <li class="font-semibold text-[#C92127]">Miễn phí vận chuyển cho đơn từ 300.000 ₫</li>
-            </ul>
-          </div>
-          <div>
-            <div class="font-bold text-gray-800 mb-2">Thanh toán &amp; Tài liệu API</div>
-            <ul class="space-y-1.5 text-xs">
-              <li>Cổng thanh toán VNPay Sandbox &amp; COD</li>
-              <li><a href="/docs/catalog" target="_blank" class="hover:text-[#C92127]">Swagger Catalog</a> • <a href="/docs/order" target="_blank" class="hover:text-[#C92127]">Order</a></li>
-              <li><a href="/docs/payment" target="_blank" class="hover:text-[#C92127]">Swagger Payment</a> • <a href="/docs/shipping" target="_blank" class="hover:text-[#C92127]">Shipping</a></li>
-            </ul>
-          </div>
-        </div>
-        <div class="bg-gray-50 border-t border-gray-200 py-3 text-center text-xs text-gray-500">
-          BookStore3P — Đồ án Kiến trúc Hướng Dịch vụ (SOA) • Microservices + FastAPI + PostgreSQL + Docker
         </div>
       </footer>
     `;
@@ -307,6 +285,10 @@ export function initLayout(options = {}) {
 }
 
 export function bindFallbackImages(root = document) {
+  root.querySelectorAll("img[data-cover]").forEach((img) => {
+    if (img.complete && img.naturalWidth === 0) showMissingCover(img, true);
+    else img.addEventListener("error", () => showMissingCover(img, true), { once: true });
+  });
   root.querySelectorAll("img[data-fallback]").forEach((img) => {
     img.addEventListener(
       "error",
@@ -318,6 +300,13 @@ export function bindFallbackImages(root = document) {
       { once: true }
     );
   });
+}
+
+export function showMissingCover(image, failed = false) {
+  const message = document.createElement("span");
+  message.className = "cover-missing w-full h-full rounded-lg";
+  message.textContent = failed ? "Không tải được ảnh bìa" : "Chưa có ảnh bìa đã xác minh";
+  image.replaceWith(message);
 }
 
 // Maps the Catalog API book shape (API_SPECIFICATION 2.2) to the fields the existing templates use.
@@ -348,7 +337,7 @@ export function renderBookCard(rawBook, compact = false) {
   const outOfStock = !book.is_active || Number(book.stock_quantity || 0) <= 0;
   return `
     <div class="book-card bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col justify-between">
-      <a href="/book.html?id=${encodeURIComponent(book.id)}" class="block relative bg-gray-50 p-3 aspect-[3/4] flex items-center justify-center overflow-hidden">
+      <a href="/book.html?id=${encodeURIComponent(book.id)}" aria-label="${escapeHtml(book.title)}" class="book-cover-frame relative p-3 aspect-[3/4] flex items-center justify-center overflow-hidden">
         ${
           hasDiscount
             ? `<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-[#C92127] text-white text-[11px] font-extrabold shadow-sm">-${book.discount_percent}%</span>`
@@ -359,7 +348,9 @@ export function renderBookCard(rawBook, compact = false) {
             ? `<span class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-gray-800/85 text-white text-[10px] font-bold">Hết hàng</span>`
             : ""
         }
-        <img src="${escapeHtml(book.cover_url || FALLBACK_COVER)}" alt="${escapeHtml(book.title)}" data-fallback="1" class="w-full h-full object-contain rounded-lg" />
+        ${book.cover_url
+          ? `<img src="${escapeHtml(book.cover_url)}" alt="${escapeHtml(book.title)}" data-cover="1" loading="${compact ? "eager" : "lazy"}" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-lg" />`
+          : '<span class="cover-missing w-full h-full rounded-lg">Chưa có ảnh bìa đã xác minh</span>'}
       </a>
       <div class="p-3 flex-1 flex flex-col justify-between gap-2">
         <div>
@@ -373,6 +364,7 @@ export function renderBookCard(rawBook, compact = false) {
           }
         </div>
         <div class="space-y-2">
+          ${book.rating_count ? `<p class="text-xs text-gray-700">★ ${Number(book.rating_avg).toFixed(1)} · ${book.rating_count} đánh giá</p>` : ""}
           <div class="flex flex-wrap items-baseline gap-1.5">
             <span class="text-base font-extrabold text-[#C92127]">${formatVnd(book.sale_price)}</span>
             ${

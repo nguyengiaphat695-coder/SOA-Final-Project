@@ -1,6 +1,6 @@
 # BookStore3P — Tiến độ dự án
 
-> Cập nhật lần cuối 02/12/2026 theo quyết định nghiệm thu P6-07 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
+> Cập nhật lần cuối 02/12/2026 theo quyết định nghiệm thu P6-08 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
 
 ## 1. Trạng thái các phase
 
@@ -41,7 +41,8 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-05 Payment và VNPay | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | Hai giao dịch Sandbox PAY/IPN/Return thành công, V03 hủy đạt, Gmail qua HTTPS đạt. Full regression 459 collected, 450 PASS, 7 FAIL, 2 strict XFAIL thuộc Shipping, exit 1. Targeted rerun 7/7 PASS, exit 0. QueryDR thực tế BLOCKED, `VNPAY_QUERYDR_TRUSTED=false`. [Báo cáo nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md) |
 | P6-06 Shipping, COD và Refund | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | UC08, UC22, UC23, UC25, UC26. Hồi quy tập trung 58 PASS, 1 FAIL do sắp xếp log tồn theo UUID, exit 1. Rerun 13/13 PASS, exit 0, gồm hai ca Shipping trước đây strict XFAIL. Schema 5/5, Chrome 3/3. Shipping `0003_contract` chặn upgrade trên bản sao có lịch sử. [Báo cáo P6-06](P6_06_VERIFICATION_REPORT.md) |
 | P6-07 Review & Rating | **PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | UC15, UC20 và AC-REV-01…07. Lần đầu 24 PASS, 1 FAIL do Chrome và pytest chọn chung sách QA. Rerun tập trung 25/25 PASS, Chrome với sách riêng 3/3 PASS. BR-REV-12 giới hạn ghi theo khách còn mở ở mức SHOULD. [Báo cáo P6-07](P6_07_VERIFICATION_REPORT.md) |
-| P6-08 … P6-10 | Chưa bắt đầu | Điều kiện P6-10 theo bảng dưới |
+| P6-08 Frontend, Admin và dữ liệu sách | **PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026), gồm P6-08.1 và P6-08.2 | P6-08 hồi quy tập trung **34/34 PASS**. Chrome QA đạt luồng chính, AC-ADM-01 và AC-UX-01. P6-08.1 seed/restart **2/2 PASS**, Chrome **21/21** liên kết bìa. P6-08.2 seed/restart **2/2 PASS** trên stack sạch, Chrome **41/41** bìa. Bộ demo có 41 ấn bản, 15 ấn bản tiếng Việt và 7 thể loại. Bìa phụ thuộc CDN Open Library và có fallback. UC16 **NOT IMPLEMENTED — COULD**. [Báo cáo P6-08](P6_08_VERIFICATION_REPORT.md) |
+| P6-09 … P6-10 | Chưa bắt đầu | Dashboard UC28 thuộc P6-09. Full regression và các điều kiện tích hợp theo bảng dưới. |
 
 | Điều kiện còn mở | Theo dõi và kiểm lại |
 |---|---|
@@ -50,6 +51,7 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-03: migration legacy **PARTIAL** | Đối chiếu ISBN, dữ liệu đơn và biến động tồn trước khi nâng cấp bản sao. |
 | P6-04: Payment/Shipping và các AC phụ thuộc | Kiểm consumer Payment và Shipping theo P6-05/06. P6-10 nghiệm thu FIFO toàn aggregate trên môi trường tích hợp. |
 | P6-10: nghiệm thu tích hợp | Tắt ngoại lệ D-47, bật toàn bộ consumer và kiểm FIFO toàn aggregate. |
+| P6-10: thời điểm tính bán chạy | Đối chiếu BR-SRC-06 với BR-INV-16 về thời điểm giao thành công do sự kiện `DELIVERED` ghi nhận và mốc bắt đầu cửa sổ 30 ngày. |
 | P6-05: QueryDR, legacy và sơ đồ | Chuyển sang P6-10. O-06 và AC-RCN-05 còn mở. Xác nhận endpoint, quyền merchant, IP máy chủ và phản hồi có chữ ký, đủ binding trước khi xét bật trust. AC-MIG-01 NOT PASSED do hai COD PAID thiếu bằng chứng Shipping. Cần đối soát và diễn tập trên bản sao đã duyệt, xuất và kiểm trực quan ERD-00/ERD-04, SEQ-04 và hai PDF. |
 
 ### Tích hợp VNPay với merchant mới

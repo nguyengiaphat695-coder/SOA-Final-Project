@@ -56,6 +56,8 @@ API **ADMIN**: mỗi service tự kiểm `role = admin` trong JWT. API **INTERNA
 
 ### 2.2. Catalog & Inventory Service (`catalog-service`, 34 endpoint)
 
+Trong API quản trị sách, `cover_url` nhận chuỗi rỗng khi chưa có bìa đủ căn cứ. Các API đọc giữ trường này. Giao diện hiển thị trạng thái thiếu bìa bằng văn bản.
+
 | Method | Path | Quyền | UC | Mô tả | Request | Response | Lỗi | Idempotency | Bên gọi |
 |---|---|---|---|---|---|---|---|---|---|
 | `GET` | `/api/v1/books` | Công khai | UC07 | Tìm, lọc, sắp xếp sách đang bán (≤ 50/trang) | q, category, publisher, price_min, price_max, in_stock, featured, sort, page, size | 200 {items[], page, total} | 422 | — | Trình duyệt |

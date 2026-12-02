@@ -4,10 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chi tiết sách — BookStore3P</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/utilities.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body class="min-h-screen flex flex-col bg-[#F0F0F0] text-gray-800">
@@ -37,16 +34,11 @@
     <section id="book-detail" class="hidden space-y-6">
       <div class="bg-white rounded-2xl p-5 sm:p-8 border border-gray-200 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div class="lg:col-span-5 space-y-4">
-          <div class="aspect-[3/4] max-w-sm mx-auto rounded-2xl bg-gray-50 border border-gray-200 p-4 flex items-center justify-center overflow-hidden relative">
+          <div class="book-detail-cover aspect-[3/4] max-w-sm mx-auto rounded-2xl book-cover-frame border border-gray-200 p-4 flex items-center justify-center overflow-hidden relative">
             <span id="detail-discount-badge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#C92127] text-white text-xs font-extrabold shadow"></span>
-            <img id="detail-cover" src="" alt="" data-fallback="1" class="w-full h-full object-contain rounded-xl" />
+            <img id="detail-cover" alt="" referrerpolicy="no-referrer" class="w-full h-full object-contain rounded-xl" />
           </div>
-          <div class="grid grid-cols-2 gap-2.5 text-xs text-gray-600">
-            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Chính hãng 100% từ NXB</div>
-            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Đổi trả miễn phí 7 ngày</div>
-            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Đóng gói chống sốc 3 lớp</div>
-            <div class="bg-gray-50 rounded-xl p-3 border border-gray-100 font-medium">Miễn phí ship từ 300.000 ₫</div>
-          </div>
+          <p id="detail-cover-credit" class="hidden text-xs text-center text-gray-600"></p>
         </div>
 
         <div class="lg:col-span-7 flex flex-col justify-between space-y-5">

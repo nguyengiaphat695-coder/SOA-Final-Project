@@ -28,7 +28,7 @@ class BookBody(BaseModel):
     weight_grams: int = Field(default=300, ge=1, le=20000)
     original_price: int = Field(gt=0, le=100_000_000)
     sale_price: int = Field(gt=0, le=100_000_000)
-    cover_url: str = Field(min_length=1, max_length=500)
+    cover_url: str = Field(max_length=500)
     description: str | None = Field(default=None, max_length=10000)
     low_stock_threshold: int = Field(default=5, ge=0, le=100000)
     is_featured: bool = False
