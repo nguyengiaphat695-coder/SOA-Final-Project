@@ -121,7 +121,7 @@ services:
       # P6-04: VNPay checkout opens in P6-05; payment/shipping consumers of the outbox open in P6-05/P6-06.
       VNPAY_CHECKOUT_ENABLED: ${VNPAY_CHECKOUT_ENABLED:-false}
       PAYMENT_EXPIRY_ENABLED: ${PAYMENT_EXPIRY_ENABLED:-false}
-      OUTBOX_DESTINATIONS: ${ORDER_OUTBOX_DESTINATIONS:-catalog,notification}
+      OUTBOX_DESTINATIONS: ${ORDER_OUTBOX_DESTINATIONS:-catalog,notification,payment,shipping}
       OUTBOX_ALLOW_DISABLED_CONSUMERS: ${ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS:-false}
       RECOVERY_THRESHOLD_S: ${ORDER_RECOVERY_THRESHOLD_S:-120}
       # fault injection: TEST stack only (never set in .env of development/demo)

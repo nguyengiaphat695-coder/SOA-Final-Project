@@ -43,6 +43,10 @@ def concrete(path: str) -> str:
 ENDPOINTS = spec_endpoints()
 PUBLIC = [e for e in ENDPOINTS if not e[3].startswith("Nội bộ")]
 INTERNAL = [e for e in ENDPOINTS if e[3].startswith("Nội bộ")]
+OPTIONAL_UNIMPLEMENTED = {("order-service", "POST", "/api/v1/orders/{order_id}/reorder")}
+SHIPPING_ALIASES = {("GET", "/api/v1/shipments/order/{}"), ("GET", "/api/v1/shipments/track/{}"),
+                    ("GET", "/api/v1/shipments/admin/all")}
+HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 
 
 @pytest.fixture(scope="module")
@@ -83,8 +87,48 @@ def wait_for_request_logs(container: str, since: float, request_id: str):
 
 
 def test_spec_parsed():
-    # 105 at design freeze + GET /api/v1/admin/authors approved by the Architect when closing P6-03 (01/12/2026)
-    assert len(ENDPOINTS) == 106 and len(INTERNAL) == 23 and len(PUBLIC) == 83
+    assert len(ENDPOINTS) == 108 and len(INTERNAL) == 23 and len(PUBLIC) == 85
+    assert OPTIONAL_UNIMPLEMENTED <= {entry[:3] for entry in PUBLIC}
+
+
+def test_six_swagger_and_openapi_match_implemented_inventory(gw):
+    def normalize(path):
+        return re.sub(r"\{[^}]+\}", "{}", path)
+
+    project = os.getenv("TEST_STACK_PREFIX", "bookstore")
+    inspect_routes = """
+import json
+from app.main import app
+from fastapi.routing import APIRoute
+
+print(json.dumps([(route.path, sorted(route.methods), route.include_in_schema)
+                  for route in app.routes if isinstance(route, APIRoute)]))
+"""
+    with httpx.Client(timeout=10) as client:
+        for service, prefix in ROUTE_OF_SERVICE.items():
+            schema_path = f"/openapi/{prefix}.json"
+            swagger = client.get(gw + f"/docs/{prefix}")
+            assert swagger.status_code == 200 and schema_path in swagger.text, service
+            response = client.get(gw + schema_path)
+            assert response.status_code == 200, service
+            paths = response.json()["paths"]
+            route_set = {(method.upper(), normalize(path))
+                         for path, operations in paths.items() if path.startswith(("/api/v1/", "/internal/"))
+                         for method in operations if method.upper() in HTTP_METHODS}
+            expected = {(method, normalize(path)) for svc, method, path, _ in ENDPOINTS
+                        if svc == service and (svc, method, path) not in OPTIONAL_UNIMPLEMENTED}
+            routes = subprocess.run(["docker", "exec", f"{project}-{service}", "python", "-c", inspect_routes],
+                                    capture_output=True, text=True, encoding="utf-8", check=True, timeout=20)
+            business_routes = {(method, normalize(path)): visible for path, methods, visible in json.loads(routes.stdout)
+                               if path.startswith(("/api/v1/", "/internal/"))
+                               for method in methods if method in HTTP_METHODS}
+            if service == "shipping-service":
+                for alias in SHIPPING_ALIASES:
+                    assert business_routes.pop(alias) is False, alias
+            actual = business_routes.keys()
+            assert actual == expected, (service, sorted(expected - actual), sorted(actual - expected))
+            visible = {route for route, published in business_routes.items() if published}
+            assert route_set == visible, (service, sorted(visible - route_set), sorted(route_set - visible))
 
 
 def test_every_public_endpoint_routes_to_its_service(gw):
@@ -92,6 +136,8 @@ def test_every_public_endpoint_routes_to_its_service(gw):
     sent = {}
     with httpx.Client(timeout=5) as c:
         for svc, method, path, _ in PUBLIC:
+            if (svc, method, path) in OPTIONAL_UNIMPLEMENTED:
+                continue
             rid = "route-" + uuid.uuid4().hex[:16]
             r = c.options(gw + concrete(path), headers={"X-Request-ID": rid, "Access-Control-Request-Method": method})
             assert r.status_code == 204, (method, path, r.status_code)

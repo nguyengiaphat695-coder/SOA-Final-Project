@@ -12,7 +12,8 @@ from tests.p606.test_fulfillment import await_record, expect, get_shipment, prep
 
 @pytest.fixture(scope="module", autouse=True)
 def isolated_stack():
-    assert get_config("TEST_STACK_PREFIX", "").startswith("bs3p-p607-")
+    stack = get_config("TEST_STACK_PREFIX", "")
+    assert stack.startswith("bs3p-p607-") or stack == "bs3p-p610-qa"
     assert get_config("SMTP_HOST", "") == "mailpit"
     assert get_config("VNPAY_HASH_SECRET", "").startswith("TESTONLY")
 

@@ -367,13 +367,20 @@ def test_cod_tombstone_and_enabled_payment_backoff_blocks_fifo(http_client, inte
             return dict(orders_db.all("SELECT event_type,ARRAY[status,attempts::text] FROM outbox_events WHERE aggregate_id=%(o)s", {"o": oid}))
         assert wait_until(lambda: int(events()["CREATE_COD"][1]) > 0)
         assert events()["ORDER_PLACED"] == events()["RELEASE_RESERVATION"] == events()["CANCEL_COD"] == ["PENDING", "0"]
+        assert events()["CREATE_SHIPMENT"] == events()["CANCEL_SHIPMENT"] == ["PENDING", "0"]
         assert available(http_client, book) == 5
     finally:
         docker("start", container)
         wait_healthy(container)
     assert wait_until(lambda: events()["ORDER_CANCELLED"][0] == "DISPATCHED", 60)
     assert events()["CREATE_COD"][0] == events()["CANCEL_COD"][0] == "DISPATCHED"
-    assert events()["CREATE_SHIPMENT"] == events()["CANCEL_SHIPMENT"] == ["PENDING", "0"]
+    if cfg("TEST_STACK_PREFIX", "") == "bs3p-p610-qa":
+        assert wait_until(lambda: {value[0] for value in events().values()} == {"DISPATCHED"}, 60)
+        assert _db("SHIPPING_DB_NAME", "shipping_db").one(
+            "SELECT count(*) FROM shipments WHERE order_id=%(o)s AND status='CANCELLED'", {"o": oid}
+        ) == (1,)
+    else:
+        assert events()["CREATE_SHIPMENT"] == events()["CANCEL_SHIPMENT"] == ["PENDING", "0"]
     assert pay_db.one("SELECT status,is_tombstone FROM cod_records WHERE order_id=%(o)s", {"o": oid}) == ("CANCELLED", False)
     assert available(http_client, book) == 6
 

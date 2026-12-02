@@ -172,6 +172,37 @@ def test_return_inspection(gw, internal, make_book, cat_db):
     assert internal.post(f"/internal/reservations/{order}/delivered", json={"delivered_at": when}).status_code == 409   # returned != delivered
 
 
+def test_bestsellers_count_only_delivery_in_the_last_thirty_days(gw, internal, make_book):
+    """BR-SRC-06 / BR-INV-16: rank consumed, delivered quantities in the delivery-time window."""
+    first, second, outside, returned, cancelled = [make_book(stock=30) for _ in range(5)]
+    now = dt.datetime.now(dt.timezone.utc)
+    sample = [
+        (first, 8, now - dt.timedelta(days=29, hours=23)),
+        (second, 4, now),
+        (outside, 16, now - dt.timedelta(days=30, hours=1)),
+        (returned, 16, None),
+        (cancelled, 16, None),
+    ]
+    for book, amount, when in sample:
+        oid = uuid.uuid4()
+        assert reserve(internal, oid, [(book["id"], amount)]).status_code == 201
+        if book == cancelled:
+            assert release(internal, oid).status_code == 200
+            continue
+        assert internal.post(f"/internal/reservations/{oid}/consume").status_code == 200
+        if book == returned:
+            lines = [{"book_id": book["id"], "restock_qty": amount, "write_off_qty": 0}]
+            assert internal.post(f"/internal/reservations/{oid}/return-inspection", json={"lines": lines}).status_code == 200
+        else:
+            assert internal.post(f"/internal/reservations/{oid}/delivered",
+                                 json={"delivered_at": when.isoformat()}).status_code == 200
+    response = gw.get("/api/v1/books/home")
+    assert response.status_code == 200
+    cohort = {book["id"] for book, _, _ in sample}
+    ranked = [book["id"] for book in response.json()["bestsellers"] if book["id"] in cohort]
+    assert ranked == [first["id"], second["id"]]
+
+
 # ------------------------------------------------------------------ concurrency
 def test_20_concurrent_reserves_on_stock_5(gw, internal, make_book, cat_db):
     book = make_book(stock=5)

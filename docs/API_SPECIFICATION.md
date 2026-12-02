@@ -1,6 +1,6 @@
 # BookStore3P — Đặc tả REST API mục tiêu (Phase 05)
 
-> **Trạng thái:** thiết kế, chưa triển khai. Cập nhật theo [`DESIGN_REVIEW_GATE.md`](DESIGN_REVIEW_GATE.md) (D-40 … D-46). **Software Architect phê duyệt ngày 01/12/2026 — thiết kế đóng băng.** Đi kèm [`MICROSERVICES_ARCHITECTURE.md`](MICROSERVICES_ARCHITECTURE.md). Tài liệu baseline `REST_API_Design.md` **giữ nguyên** để đối chiếu.
+> **Danh mục thiết kế:** 108 endpoint, gồm 85 mục hướng Gateway và 23 mục nội bộ. Triển khai 107 mục. UC16 `POST /api/v1/orders/{order_id}/reorder` ở mức **NOT IMPLEMENTED — COULD**. Gateway phục vụ tài liệu OpenAPI cho sáu service và chặn truy cập `/internal/*`. Phạm vi công bố OpenAPI của các route giữ theo cấu hình từng service, trong đó ba đường dẫn Shipping tương thích được ẩn. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kiến trúc](MICROSERVICES_ARCHITECTURE.md)
 
 ## 1. Quy ước chung
 

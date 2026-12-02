@@ -39,6 +39,16 @@ def get_config(key: str, default: str) -> str:
     return os.getenv(key) or ENV_FILE.get(key) or default
 
 
+def pytest_collection_modifyitems(items):
+    if get_config("TEST_STACK_PREFIX", "") != "bs3p-p610-qa":
+        return
+    # These checks assert fresh seed and an empty report before business fixtures create rows.
+    def priority(item):
+        folder = item.path.parent.name
+        return {"p608": 0, "p609": 1}.get(folder, 2)
+    items.sort(key=priority)
+
+
 def sign_vnpay_params(params: dict[str, str], secret: str) -> str:
     filtered = {
         k: str(v)
@@ -80,8 +90,9 @@ def http_client(gateway_url: str) -> httpx.Client:
         yield client
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def admin_headers(http_client: httpx.Client) -> dict[str, str]:
+    # A full run lasts longer than the 15-minute access token. Authenticate once per module.
     admin_password = get_config("SEED_ADMIN_PASSWORD", "")
     if not admin_password:
         pytest.fail("Thieu SEED_ADMIN_PASSWORD trong .env hoac bien moi truong")
@@ -181,7 +192,7 @@ def catalog_refs(http_client: httpx.Client) -> tuple[str, str]:
     return cats.json()[0]["id"], pubs.json()[0]["id"]
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def book_factory(
     http_client: httpx.Client,
     admin_headers: dict[str, str],

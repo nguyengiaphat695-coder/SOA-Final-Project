@@ -55,7 +55,7 @@
 ### 3.0. Khởi chạy 1-Click (Khuyên dùng cho Windows & macOS)
 
 Chỉ cần cài sẵn **Docker Desktop**, sau đó nhấp đúp trực tiếp vào tệp tương ứng trong thư mục gốc `BookstoreSOA/`:
-- **Windows**: nhấp đúp **[start-windows.bat](start-windows.bat)** để khởi chạy (tự sinh `.env` với mật khẩu ngẫu nhiên nếu chưa có, tự bật Docker Desktop nếu đang tắt, build/chạy `10/10` container và tự mở trình duyệt `http://localhost:8080`). Khi xong nhấp đúp **[stop-windows.bat](stop-windows.bat)** để tắt hệ thống.
+- **Windows**: nhấp đúp **[start-windows.bat](start-windows.bat)** để khởi chạy (tự sinh `.env` với mật khẩu ngẫu nhiên nếu chưa có, tự bật Docker Desktop nếu đang tắt, build stack mặc định và mở `http://localhost:8080`). Khi xong nhấp đúp **[stop-windows.bat](stop-windows.bat)** để tắt hệ thống.
 - **macOS**: nhấp đúp **[start-mac.command](start-mac.command)** để khởi chạy và **[stop-mac.command](stop-mac.command)** để tắt hệ thống.
   *(Lưu ý trên macOS: nếu tải dự án dạng file `.zip` khiến mất quyền thực thi hoặc bị Gatekeeper chặn lần đầu, chạy một lần trong Terminal: `chmod +x start-mac.command stop-mac.command`, hoặc giữ **Control + bấm chuột** → **Open**).*
 
@@ -96,7 +96,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Toàn bộ `10/10` container được cấu hình `healthcheck` và thứ tự phụ thuộc `service_healthy`. Cơ sở dữ liệu tự động tạo 5 database/user từ `infra/postgres/init-databases.sh` (mật khẩu lấy từ `.env`), tạo bảng và nạp sẵn dữ liệu mẫu (`60` đầu sách thuộc `5` thể loại, `5` NXB và tài khoản mẫu).
+Stack mặc định có 11 container, gồm Gateway, sáu microservice, PostgreSQL, Nginx exporter, Prometheus và Grafana. Khi khởi tạo volume mới, `infra/postgres/init-databases.sh` tạo sáu database và các role tương ứng. Các service chạy migration trước khi phục vụ và nạp dữ liệu mẫu theo profile đã chọn.
 
 ---
 
@@ -110,10 +110,15 @@ Toàn bộ `10/10` container được cấu hình `healthcheck` và thứ tự p
   - Cart & Order Service: `http://localhost:8080/docs/order`
   - Shipping Service: `http://localhost:8080/docs/shipping`
   - Payment Service: `http://localhost:8080/docs/payment`
-- **Prometheus Targets**: `http://localhost:9090/targets` (kiểm tra đủ `6/6` targets trạng thái `UP`)
+  - Notification Service: `http://localhost:8080/docs/notification`
+- **Prometheus Targets**: `http://localhost:9090/targets` (kiểm tra đủ `7/7` targets trạng thái `UP`)
 - **Grafana Monitoring**: `http://localhost:3000` (đăng nhập `admin` / giá trị `GRAFANA_ADMIN_PASSWORD` → Dashboards → `BookStore3P`)
 
 Prometheus và Grafana chỉ lắng nghe trên `127.0.0.1`, không truy cập được từ máy khác trong mạng.
+
+Đối với tích hợp P6-10, dùng một Compose project và tệp môi trường riêng cho QA. Thiết lập `ORDER_OUTBOX_DESTINATIONS=catalog,notification,payment,shipping` và `ORDER_OUTBOX_ALLOW_DISABLED_CONSUMERS=false`. Trên database demo mới, đặt `CATALOG_DEMO_PROFILE=true` để nạp 41 ấn bản đã kiểm chứng. Dùng Mailpit và khóa test cho tự động hóa. Môi trường merchant giữ `VNPAY_QUERYDR_TRUSTED=false`.
+
+Stack QA P6-10 dùng `TEST_STACK_PREFIX` và `P605_STACK_PREFIX` cùng giá trị `bs3p-p610-qa`, với các cổng loopback riêng. Dùng `docker compose --env-file .env.p610.test -p bs3p-p610-qa -f docker-compose.yml -f infra/testing/compose.p605-local.yml -f infra/testing/compose.p605.yml -f infra/testing/compose.p606.yml --profile test up -d --build --wait`. Khi chạy pytest trên host, dùng `TEST_ENV_FILE` trỏ tới cấu hình QA, cung cấp các URL loopback cần cho fixtures và giữ các biến cấu hình runtime SMTP/Notification trong Compose. Thông số QA, kết quả và các bước nghiệm thu provider ở [báo cáo P6-10](docs/P6_10_VERIFICATION_REPORT.md).
 
 ### 4.2. Tài khoản khởi tạo sẵn (Seed Accounts)
 
@@ -134,46 +139,35 @@ Database mới được seed 26 ấn bản (5 tiếng Việt, 21 ngoại văn). 
 
 ## 5. Hướng dẫn Public Internet với `ngrok` & Kiểm thử VNPay Sandbox
 
-Trước khi mở đường hầm: dùng `.env` sinh bằng script trên volume mới, điền khóa VNPay Sandbox của nhóm, và tắt `ngrok` ngay sau khi demo.
+Chuẩn bị profile merchant riêng và lưu cấu hình ngoài Git. Dùng khóa VNPay Sandbox của nhóm, giữ `VNPAY_QUERYDR_TRUSTED=false` và cấu hình `VNPAY_PAYMENT_URL` theo URL PAY được cấp. Chỉ mở đường hầm tới Gateway. Tắt `ngrok` sau khi demo.
 
-1. Mở đường hầm tới cổng API Gateway (`8080`):
+1. Chuẩn bị ngrok Traffic Policy chặn `/docs` và `/openapi`, gồm các đường dẫn con. Mở đường hầm tới API Gateway (`8080`) kèm policy và tắt inspect. [ngrok Traffic Policy](https://ngrok.com/docs/gateway/traffic-policy/getting-started/agent-endpoints)
    ```powershell
-   ngrok http 8080
+   ngrok http http://127.0.0.1:8080 --inspect=false --traffic-policy-file public-traffic-policy.yml
    ```
 2. Sao chép địa chỉ HTTPS do `ngrok` cấp (ví dụ `https://bookstore3p.ngrok-free.app`) và cập nhật vào `.env`:
    ```env
    PUBLIC_BASE_URL=https://bookstore3p.ngrok-free.app
    VNPAY_RETURN_URL=${PUBLIC_BASE_URL}/payment-result.html
    VNPAY_IPN_URL=${PUBLIC_BASE_URL}/api/v1/payments/vnpay/ipn
+   VNPAY_CHECKOUT_ENABLED=true
+   PAYMENT_EXPIRY_ENABLED=true
+   VNPAY_QUERYDR_TRUSTED=false
    ```
-3. Khởi động lại container `payment-service` để nhận URL mới:
-   ```powershell
-   docker compose up -d payment-service
-   ```
-4. Truy cập cửa hàng qua URL `ngrok` (nếu trình duyệt gặp cảnh báo ngrok free, bấm **Visit Site**), đặt đơn hàng chọn **VNPay Sandbox**, thực hiện thanh toán bằng thẻ test NCB của VNPay Sandbox → trình duyệt tự động quay về `/payment-result.html` xác thực chữ ký `HMAC-SHA512`, chuyển đơn sang `CONFIRMED` và tự động tạo vận đơn bên `Shipping Service`.
+3. Áp dụng cấu hình cho Auth, Order và Payment trong project merchant đã chuẩn bị. Kiểm `PUBLIC_BASE_URL`, Return và IPN cùng origin HTTPS. Từ URL công khai, kiểm Gateway health, Return và xác nhận URL Swagger/OpenAPI bị chặn trước khi thanh toán. Đăng ký URL IPN với VNPay theo thông tin merchant.
+4. Mở storefront qua HTTPS, đặt đơn VNPay và dùng dữ liệu thẻ Sandbox được cấp. Return kiểm chữ ký và đọc kết quả. IPN hợp lệ sẽ ghi nhận thanh toán, sau đó Order xác nhận đơn và gửi sự kiện tạo vận đơn. Kiểm bằng trạng thái Payment, Order và Shipping. Xem [hướng dẫn Gmail SMTP](docs/GMAIL_SMTP_SETUP.md) nếu kiểm thư thật.
 
 ---
 
 ## 6. Chạy kiểm thử tự động E2E (`pytest`)
 
-Khi toàn bộ stack Docker đang chạy và `http://localhost:8080/gateway/health` sẵn sàng:
+Khởi chạy stack QA riêng theo mục 4.1. Kiểm `/gateway/health`, Mailpit, mock QueryDR và các cổng loopback của QA trước khi chạy. Các fixture cần cấu hình QA, gồm `TEST_ENV_FILE`, `GATEWAY_BASE_URL`, `TEST_STACK_PREFIX`, các URL dịch vụ/Prometheus và `STACK_DB_ADMIN_URL`/`TARGET_DB_ADMIN_URL` của PostgreSQL QA.
 
 ```powershell
 pip install -r tests/requirements.txt
-pytest -v
+$env:TEST_ENV_FILE = (Resolve-Path .env.p610.test).Path
+$env:PYTHONPATH = (Resolve-Path shared).Path
+python -m pytest -vv -ra tests
 ```
 
-Tùy chọn chỉ định URL Gateway khác (ví dụ qua `ngrok`):
-
-```powershell
-$env:GATEWAY_BASE_URL="http://localhost:8080"
-pytest -v
-```
-
-Bộ test đọc `SEED_ADMIN_PASSWORD` và `VNPAY_HASH_SECRET` từ `.env`. Khi chưa cấu hình VNPay, các test giả lập callback VNPay được đánh dấu `SKIPPED`. Để chạy đủ, dùng một môi trường test riêng có khóa VNPay giả và trỏ tới tệp cấu hình của môi trường đó:
-
-```powershell
-$env:TEST_ENV_FILE="C:\duong-dan\test.env"
-```
-
-Không dùng khóa giả này cho môi trường demo công khai.
+Trong shell pytest, đặt các biến URL, tên container và tiền tố QA mà fixtures cần. Giữ `SMTP_*` và `NOTIFY_*` trong cấu hình Compose để test in-process có thể kiểm giá trị mặc định. Khóa ký callback tự động có tiền tố `TESTONLY`. Credentials Gmail, merchant thật và các môi trường bên ngoài dành riêng cho demo có người vận hành.

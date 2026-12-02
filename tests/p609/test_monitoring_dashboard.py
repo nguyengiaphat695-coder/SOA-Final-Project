@@ -16,7 +16,7 @@ SUMMARIES = [f"/api/v1/admin/{service}/summary" for service in ("orders", "payme
 
 @pytest.fixture(scope="module", autouse=True)
 def isolated_stack():
-    assert get_config("TEST_STACK_PREFIX", "") == "bs3p-p609-qa"
+    assert get_config("TEST_STACK_PREFIX", "") in {"bs3p-p609-qa", "bs3p-p610-qa"}
     assert get_config("VNPAY_HASH_SECRET", "").startswith("TESTONLY")
     assert get_config("SMTP_HOST", "") == "mailpit"
 
@@ -82,7 +82,7 @@ def test_rpt_empty_authorization_and_request_id(http_client, admin_headers, cust
     expect(response)
     assert response.headers["x-request-id"] == rid
     for service in ("api-gateway", "order-service", "catalog-service"):
-        log = docker("logs", "--tail", "120", "bs3p-p609-qa-" + service)
+        log = docker("logs", "--tail", "120", get_config("TEST_STACK_PREFIX", "") + "-" + service)
         assert rid in log, service
         assert canary not in log and owner["Authorization"].split(" ", 1)[1] not in log
     print(f"AC-OBS-01: {rid} observed in Gateway, Order and Catalog; token/Authorization canaries absent")
@@ -116,7 +116,7 @@ def test_report_receipts_refunds_and_catalog_outage(
     refunded, refund_owner, _ = create("VNPAY")
     prepare(http_client, admin_headers, online["order_id"], online_shipment)
     prepare(http_client, admin_headers, cod["order_id"], cod_shipment)
-    catalog = "bs3p-p609-qa-catalog-service"
+    catalog = get_config("TEST_STACK_PREFIX", "") + "-catalog-service"
     backlog = 'outbox_backlog{job="order-service",destination="catalog"}'
     oldest = 'outbox_oldest_pending_age_seconds{job="order-service",destination="catalog"}'
     assert wait_until(lambda: sample(prometheus, backlog) == 0, timeout=45)

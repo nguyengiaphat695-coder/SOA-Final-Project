@@ -32,9 +32,8 @@ class Settings(BaseSettings):
     recovery_threshold_s: float = 120.0               # REC-01 / BR-CHK-10: must stay > saga_deadline_s
     recovery_interval_s: float = 15.0
 
-    # Outbox consumers deployed so far. payment (COD, refunds) opens in P6-05/P6-06, shipping in P6-06: their events are
-    # written and kept PENDING (visible in metrics) instead of being sent to endpoints that do not exist yet.
-    outbox_destinations: str = "catalog,notification"
+    # All four consumers are available in the integrated deployment.
+    outbox_destinations: str = "catalog,notification,payment,shipping"
     outbox_allow_disabled_consumers: bool = False    # D-47, restricted transition opt-in
     outbox_lease_s: float = 30.0
     outbox_batch: int = 5

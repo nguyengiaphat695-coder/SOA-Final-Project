@@ -171,7 +171,13 @@ def test_ac_obx_02_cancel_chain_survives_order_restart(gw, mailpit, shopper, mak
     ev = wait_until(done, 120, 1)
     assert ev, outbox(order_db, oid)
     assert ev["ORDER_PLACED"][6] < ev["RELEASE_RESERVATION"][6] < ev["ORDER_CANCELLED"][6]
-    assert all(ev[t][3:5] == ("PENDING", 0) for t in ("CREATE_SHIPMENT", "CANCEL_SHIPMENT"))
+    if os.getenv("TEST_STACK_PREFIX") == "bs3p-p610-qa":
+        ordered = outbox(order_db, oid)
+        assert {row[3] for row in ordered} == {"DISPATCHED"}
+        timestamps = [row[6] for row in ordered]
+        assert all(left < right for left, right in zip(timestamps, timestamps[1:]))
+    else:
+        assert all(ev[t][3:5] == ("PENDING", 0) for t in ("CREATE_SHIPMENT", "CANCEL_SHIPMENT"))
     assert ev["CREATE_COD"][6] < ev["ORDER_PLACED"][6] < ev["CANCEL_COD"][6] < ev["ORDER_CANCELLED"][6]
     assert [e[1] for e in outbox(order_db, oid)] == ["CREATE_COD", "CREATE_SHIPMENT", "ORDER_PLACED", "RELEASE_RESERVATION",
                                                      "CANCEL_SHIPMENT", "CANCEL_COD", "ORDER_CANCELLED"]

@@ -10,7 +10,8 @@ MANIFEST = ROOT / "services/catalog-service/app/demo_catalog.json"
 
 
 def test_seed_profile_matches_manifest_and_receipts(http_client):
-    assert get_config("TEST_STACK_PREFIX", "").startswith("bs3p-p608-")
+    stack = get_config("TEST_STACK_PREFIX", "")
+    assert stack.startswith("bs3p-p608-") or stack == "bs3p-p610-qa"
     editions = json.loads(MANIFEST.read_text(encoding="utf-8"))["editions"]
     expected = {book["isbn13"]: book for book in editions}
     assert len(editions) == len(expected)
@@ -58,7 +59,7 @@ def test_seed_profile_matches_manifest_and_receipts(http_client):
 
 def test_restart_neither_reseeds_books_nor_replenishes_stock(http_client):
     stack = get_config("TEST_STACK_PREFIX", "")
-    assert stack.startswith("bs3p-p608-")
+    assert stack.startswith("bs3p-p608-") or stack == "bs3p-p610-qa"
     app = stack + "-catalog-service"
     assert docker("inspect", "-f", '{{index .Config.Labels "com.docker.compose.project"}}', app).strip() == stack
     db = _db("CATALOG_DB_NAME", "catalog_db")

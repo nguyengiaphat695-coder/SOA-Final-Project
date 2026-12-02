@@ -1,6 +1,7 @@
 """UC13 / UC14 / UC21 (part): history, list visibility, cancellation matrix, refund REQUEST (never a refund done)."""
-from tests.conftest import parse_vnpay_payment_url
-from tests.p604.conftest import add, available, body_from, outbox, place, post_order, preview, reservation, wait_until
+from tests.conftest import get_config, parse_vnpay_payment_url
+from tests.p604.conftest import (add, available, body_from, docker, outbox, place, post_order, preview, reservation,
+                                 wait_healthy, wait_until)
 
 
 def test_ac_ord_01_02_history_list_and_failed_hidden(gw, admin, shopper, make_book, set_price):
@@ -103,13 +104,39 @@ def test_ac_can_02_paid_vnpay_cancel_requests_refund_only(gw, shopper, make_book
     assert d["refund_requests"][0]["status"] == "REQUESTED"
 
 
-def test_admin_summary_shows_parked_backlog(gw, admin, shopper):
+def test_admin_summary_shows_parked_backlog(gw, admin, shopper, make_book, order_db):
+    customer = shopper()
+    add(gw, customer, make_book(stock=3)["id"], 1)
+    placed, _ = place(gw, customer)
+    assert placed.status_code == 201
+    order_id = placed.json()["order_id"]
     r = gw.get("/api/v1/admin/orders/summary", headers=admin)
     assert r.status_code == 200
-    body = r.json()
-    assert body["orders_by_status"].get("CONFIRMED", 0) >= 1
-    assert body["outbox_pending"]["shipping"]["count"] >= 1
-    assert gw.get("/api/v1/admin/orders/summary", headers=shopper().headers).status_code == 403
+    assert r.json()["orders_by_status"].get("CONFIRMED", 0) >= 1
+    assert gw.get("/api/v1/admin/orders/summary", headers=customer.headers).status_code == 403
+
+    project = get_config("TEST_STACK_PREFIX", "")
+    if project != "bs3p-p610-qa":
+        assert r.json()["outbox_pending"]["shipping"]["count"] >= 1
+        return
+
+    def event_status(kind):
+        return next((row[3] for row in outbox(order_db, order_id) if row[1] == kind), None)
+
+    assert wait_until(lambda: event_status("CREATE_SHIPMENT") == "DISPATCHED", 45)
+    shipping = f"{project}-shipping-service"
+    docker("stop", shipping)
+    try:
+        cancelled = gw.post(f"/api/v1/orders/{order_id}/cancel", headers=customer.headers,
+                            json={"reason_code": "CHANGE_ADDRESS"})
+        assert cancelled.status_code == 200
+        assert event_status("CANCEL_SHIPMENT") == "PENDING"
+        pending = gw.get("/api/v1/admin/orders/summary", headers=admin)
+        assert pending.status_code == 200 and pending.json()["outbox_pending"]["shipping"]["count"] >= 1
+    finally:
+        docker("start", shipping)
+        wait_healthy(shipping)
+    assert wait_until(lambda: event_status("CANCEL_SHIPMENT") == "DISPATCHED", 90)
 
 
 def test_migrated_order_keeps_its_uuid5_reservation_key(gw, admin, shopper, make_book, order_db, cat_db, catalog_internal):

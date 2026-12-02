@@ -81,12 +81,12 @@ def test_allowed_sources_and_validation(ntf, internal_token):
     body = token_mail("src@test.bookstore3p.vn")
     r = ntf.post("/internal/notifications", json=body, headers=hdr(internal_token, "order-service"))
     assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_ALLOWED"             # Order cannot send token mails
-    # D-51 adds the two request-stage payment mails. Completion still belongs to P6-06.
-    later = {"event_key": "REFUND_COMPLETED:BS1", "type": "REFUND_COMPLETED", "recipient_email": "src@test.bookstore3p.vn"}
-    r = ntf.post("/internal/notifications", json=later, headers=hdr(internal_token, "order-service"))
-    assert r.status_code == 422 and r.json()["error"]["code"] == "TYPE_NOT_SUPPORTED"
+    unknown = {"event_key": "UNKNOWN:BS1", "type": "UNKNOWN", "recipient_email": "src@test.bookstore3p.vn"}
+    r = ntf.post("/internal/notifications", json=unknown, headers=hdr(internal_token, "order-service"))
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
     code = f"BS{uuid.uuid4().hex[:8].upper()}"
-    for kind in ("PAYMENT_CONFIRMED", "REFUND_REQUESTED"):
+    # BR-NTF-01 includes P6-06 fulfillment emails in the integrated deployment.
+    for kind in ("PAYMENT_CONFIRMED", "REFUND_REQUESTED", "REFUND_COMPLETED", "SHIPMENT_HANDED_OVER"):
         mail = {"event_key": f"{kind}:{code}", "type": kind, "recipient_email": "src@test.bookstore3p.vn",
                 "template_data": {"order_code": code, "total": 218000, "payment_method": "VNPAY"}}
         assert ntf.post("/internal/notifications", json=mail, headers=hdr(internal_token, "order-service")).status_code == 201

@@ -11,7 +11,8 @@ from tests.p604.conftest import _db, docker, wait_healthy, wait_until
 
 @pytest.fixture(scope="module", autouse=True)
 def isolated_stack():
-    assert get_config("TEST_STACK_PREFIX", "").startswith("bs3p-p606-"), "Requires a dedicated P6-06 stack"
+    stack = get_config("TEST_STACK_PREFIX", "")
+    assert stack.startswith("bs3p-p606-") or stack == "bs3p-p610-qa", "Requires isolated shipping QA"
     assert get_config("VNPAY_HASH_SECRET", "").startswith("TESTONLY")
     assert get_config("SMTP_HOST", "") == "mailpit"
 

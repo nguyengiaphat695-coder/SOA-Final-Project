@@ -1,6 +1,6 @@
 # BookStore3P — Tiến độ dự án
 
-> Cập nhật lần cuối 02/12/2026 theo quyết định nghiệm thu P6-09 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
+> Cập nhật lần cuối 03/12/2026 theo quyết định nghiệm thu P6-10 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
 
 ## 1. Trạng thái các phase
 
@@ -13,7 +13,7 @@
 | 04 | ERD (`ERD_SPECIFICATION.md`, sơ đồ ERD) | **PASS ở mức thiết kế** | 01/12/2026 |
 | 05 | Kiến trúc Microservices, API (`MICROSERVICES_ARCHITECTURE.md`, `API_SPECIFICATION.md`) | **PASS ở mức thiết kế** | 01/12/2026 |
 | Gate | Design Review Gate (`DESIGN_REVIEW_GATE.md`) | **PASS để bắt đầu P6-00** | 01/12/2026 |
-| 06 | Triển khai theo giai đoạn P6-00 … P6-10 | P6-00: **CONDITIONAL PASS** (AC-MIG-01 chưa đạt). P6-01: **PASS**. P6-02: **CONDITIONAL PASS** (`b6fc42f`). P6-03: **PASS** ở dev/demo (`1766d8b`), legacy **PARTIAL**. P6-04: **CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED**. P6-05 và P6-06: **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect) | 02/12/2026 |
+| 06 | Triển khai theo giai đoạn P6-00 … P6-10 | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** theo quyết định nghiệm thu P6-10 của Architect. Lịch sử từng giai đoạn ở mục 4. | 03/12/2026 |
 
 ## 2. Baseline thiết kế đã đóng băng
 
@@ -23,11 +23,11 @@ Phạm vi sản phẩm đóng băng: không bổ sung chức năng kinh doanh ho
 
 Mục tiêu hiện hành sau D-49…D-60 là **35 bảng nghiệp vụ**, hai bảng lưu trữ Payment chỉ đọc và **111 AC**. Số liệu trên ghi lại baseline.
 
-Danh mục sau P6-07 có **108 endpoint**, gồm **34 endpoint Catalog**. Hai API đọc bổ sung phục vụ UC15 và UC20. [Danh mục API](API_SPECIFICATION.md#22-catalog--inventory-service-catalog-service-34-endpoint)
+P6-10 xác minh **108 endpoint thiết kế**, **107 API triển khai**, UC16 **NOT IMPLEMENTED — COULD** và **3 alias Shipping ngoài danh mục chính**. Catalog có 34 endpoint, gồm hai API đọc bổ sung phục vụ UC15 và UC20. [Danh mục API](API_SPECIFICATION.md#22-catalog--inventory-service-catalog-service-34-endpoint)
 
 ## 3. Chưa kiểm chứng (NOT VERIFIED)
 
-V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằng chứng thật. QueryDR V05/V06/V11 **BLOCKED**. V04/V07/V08/V09, phạm vi E-28, kiểm thiết bị khác và các bản xuất sơ đồ còn **NOT VERIFIED** ở phạm vi tương ứng. **AC-MIG-01 NOT PASSED**. [Ma trận nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md)
+V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằng chứng thật từ P6-05. QueryDR V05/V06/V11 **BLOCKED**. V04/V07/V08/V09, phạm vi E-28 và kiểm thiết bị khác còn **NOT VERIFIED**. **AC-MIG-01 NOT PASSED**. P6-10 đã xuất lại và kiểm bố cục 24 PNG và 3 PDF sơ đồ. [Ma trận nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md) · [Kiểm chứng tích hợp P6-10](P6_10_VERIFICATION_REPORT.md)
 
 ## 4. Phase 06
 
@@ -43,7 +43,7 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-07 Review & Rating | **PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | UC15, UC20 và AC-REV-01…07. Lần đầu 24 PASS, 1 FAIL do Chrome và pytest chọn chung sách QA. Rerun tập trung 25/25 PASS, Chrome với sách riêng 3/3 PASS. BR-REV-12 giới hạn ghi theo khách còn mở ở mức SHOULD. [Báo cáo P6-07](P6_07_VERIFICATION_REPORT.md) |
 | P6-08 Frontend, Admin và dữ liệu sách | **PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026), gồm P6-08.1 và P6-08.2 | P6-08 hồi quy tập trung **34/34 PASS**. Chrome QA đạt luồng chính, AC-ADM-01 và AC-UX-01. P6-08.1 seed/restart **2/2 PASS**, Chrome **21/21** liên kết bìa. P6-08.2 seed/restart **2/2 PASS** trên stack sạch, Chrome **41/41** bìa. Bộ demo có 41 ấn bản, 15 ấn bản tiếng Việt và 7 thể loại. Bìa phụ thuộc CDN Open Library và có fallback. UC16 **NOT IMPLEMENTED — COULD**. [Báo cáo P6-08](P6_08_VERIFICATION_REPORT.md) |
 | P6-09 Monitoring và Dashboard Admin | **PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | AC-OBS-01, AC-RPT-01 và AC-RPT-02 đạt trong QA. Unit ngày **3 PASS**. Trước khi Docker phục hồi **1 FAIL, 3 ERROR**. Lượt tích hợp **2 PASS, 2 ERROR** do timeout đăng nhập. Chạy lại đúng hai ca Admin **2 PASS, exit 0**, dùng timeout client QA 35 giây. Timeout runtime giữ nguyên. Architect đã duyệt cả 5 ảnh bằng chứng. [Báo cáo kiểm chứng](P6_09_VERIFICATION_REPORT.md) |
-| P6-10 | Chưa bắt đầu | Full regression và các điều kiện tích hợp theo bảng dưới. |
+| P6-10 | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 03/12/2026) | Baseline `6d57c3a46a192aa269996b9670ee2f71e38b45d4`. Full đầu 488 collected, 434 PASS, 52 FAIL, 2 ERROR, exit 1. Rerun đầu 8/8 PASS, exit 0. Full chốt trên volume mới 488 collected, 486 PASS, 2 FAIL, exit 1. Rerun Dashboard và hủy COD 5/5 PASS, exit 0. Ca hủy COD đóng sau khi đồng bộ assertion với D-47. Timeout Catalog summary khi service dừng vẫn mở, nguyên nhân gốc chưa xác định. Cả 12 REPRO đạt, Chrome smoke đạt và backup/restore năm bản sao đạt. QueryDR thật **BLOCKED**, `VNPAY_QUERYDR_TRUSTED=false`, **AC-MIG-01 NOT PASSED**. [Báo cáo kiểm chứng](P6_10_VERIFICATION_REPORT.md) |
 
 | Điều kiện còn mở | Theo dõi và kiểm lại |
 |---|---|
@@ -51,9 +51,10 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-02: Gmail và HTTPS | Mẫu localhost lịch sử ở mục 5. P6-05 xác minh thêm link xác thực qua ngrok và email xác nhận thanh toán thật. Kiểm thiết bị và tình huống còn lại ở P6-10. |
 | P6-03: migration legacy **PARTIAL** | Đối chiếu ISBN, dữ liệu đơn và biến động tồn trước khi nâng cấp bản sao. |
 | P6-04: Payment/Shipping và các AC phụ thuộc | Kiểm consumer Payment và Shipping theo P6-05/06. P6-10 nghiệm thu FIFO toàn aggregate trên môi trường tích hợp. |
-| P6-10: nghiệm thu tích hợp | Tắt ngoại lệ D-47, bật toàn bộ consumer và kiểm FIFO toàn aggregate. |
-| P6-10: thời điểm tính bán chạy | Đối chiếu BR-SRC-06 với BR-INV-16 về thời điểm giao thành công do sự kiện `DELIVERED` ghi nhận và mốc bắt đầu cửa sổ 30 ngày. |
-| P6-05: QueryDR, legacy và sơ đồ | Chuyển sang P6-10. O-06 và AC-RCN-05 còn mở. Xác nhận endpoint, quyền merchant, IP máy chủ và phản hồi có chữ ký, đủ binding trước khi xét bật trust. AC-MIG-01 NOT PASSED do hai COD PAID thiếu bằng chứng Shipping. Cần đối soát và diễn tập trên bản sao đã duyệt, xuất và kiểm trực quan ERD-00/ERD-04, SEQ-04 và hai PDF. |
+| P6-10 nghiệm thu tích hợp | Đã tắt ngoại lệ D-47, bật đủ bốn consumer và kiểm FIFO theo toàn aggregate. Theo dõi timeout Catalog summary khi service dừng. |
+| Điều kiện chuyển sang Phase 07 | Kiểm VNPay Sandbox và Gmail thật trên phiên bản cuối, xác minh chặn Swagger/OpenAPI qua tunnel công khai và kiểm thiết bị khác. Phase 07 chưa bắt đầu. |
+| P6-10: thời điểm tính bán chạy | BR-SRC-06 và BR-INV-16 thống nhất tại thời điểm `DELIVERED`, Catalog xét reservation `CONSUMED` và cửa sổ 30 ngày. Ca kiểm cửa sổ và thứ hạng đã PASS. |
+| P6-05: QueryDR và legacy | O-06 và AC-RCN-05 còn mở. Xác nhận endpoint, quyền merchant, IP máy chủ và phản hồi có chữ ký, đủ binding trước khi xét bật trust. AC-MIG-01 NOT PASSED, gồm hai COD PAID thiếu bằng chứng Shipping. Giữ việc đối soát trên bản sao đã duyệt. |
 
 ### Tích hợp VNPay với merchant mới
 

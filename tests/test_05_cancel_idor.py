@@ -3,13 +3,14 @@
 Baseline expectations replaced in P6-04 (evidence: P6-04 report §12):
 - cancel body {reason} -> {reason_code, note} (API_SPECIFICATION 2.3); COD payment_status CANCELLED -> VOID (BR-CAN);
 - stock comes back through the outbox (RELEASE_RESERVATION), not inside the request, so the test waits for it;
-- P6-05 dispatches COD cancellation through Payment. Shipping commands remain queued until P6-06.
+- Payment processes COD cancellation. Shipping commands dispatch in integrated QA and stay queued in transition mode.
 - A paid VNPay order cancelled before packing produces one refund request.
 """
 import time
 import uuid
 
 import httpx
+from tests.conftest import get_config
 from tests.p604.conftest import wait_until
 
 
@@ -55,15 +56,21 @@ def test_customer_cancel_cod_confirmed_releases_stock(
     assert kinds == [("CREATE_COD", "payment"), ("CREATE_SHIPMENT", "shipping"), ("ORDER_PLACED", "notification"),
                      ("RELEASE_RESERVATION", "catalog"), ("CANCEL_SHIPMENT", "shipping"), ("CANCEL_COD", "payment"),
                      ("ORDER_CANCELLED", "notification")]
-    def refunded_queue():
+    def cancelled_queue():
         result = http_client.get(f"/api/v1/admin/orders/{order_id}", headers=admin_headers).json()["outbox"]
         by_type = {e["event_type"]: e for e in result}
         return by_type if by_type["CANCEL_COD"]["status"] == "DISPATCHED" else None
-    by_type = wait_until(refunded_queue)
+    by_type = wait_until(cancelled_queue)
     assert by_type and by_type["CREATE_COD"]["status"] == "DISPATCHED"
     assert by_type["RELEASE_RESERVATION"]["status"] == "DISPATCHED"
-    for parked in ("CREATE_SHIPMENT", "CANCEL_SHIPMENT"):
-        assert by_type[parked]["status"] == "PENDING" and by_type[parked]["last_error"].startswith("AWAITING_CONSUMER")
+    shipping_commands = [by_type[kind] for kind in ("CREATE_SHIPMENT", "CANCEL_SHIPMENT")]
+    if get_config("TEST_STACK_PREFIX", "") == "bs3p-p610-qa":
+        assert all(event["status"] == "DISPATCHED" for event in shipping_commands)
+        shipment = http_client.get(f"/api/v1/shipments/by-order/{order_id}", headers=cust_a)
+        assert shipment.status_code == 200 and shipment.json()["status"] == "CANCELLED"
+    else:
+        assert all(event["status"] == "PENDING" and event["last_error"].startswith("AWAITING_CONSUMER")
+                   for event in shipping_commands)
 
 
 def test_order_ownership_idor_blocked(
