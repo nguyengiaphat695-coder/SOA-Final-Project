@@ -288,6 +288,7 @@ async def catalog_summary(_: Principal = Depends(require_admin), db: AsyncSessio
         SELECT count(*) AS books, count(*) FILTER (WHERE is_active) AS active, count(*) FILTER (WHERE is_active AND stock_quantity = 0) AS out_of_stock,
                count(*) FILTER (WHERE is_active AND stock_quantity > 0 AND stock_quantity <= low_stock_threshold) AS low_stock,
                COALESCE(sum(stock_quantity), 0) AS available_units,
+               COALESCE(sum(stock_quantity::bigint * original_price), 0) AS stock_list_value,
                (SELECT COALESCE(sum(i.quantity), 0) FROM stock_reservation_items i JOIN stock_reservations s ON s.order_id = i.order_id
                  WHERE s.status = 'HELD') AS held_units
           FROM books"""))).mappings().one()

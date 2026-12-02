@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, status
 from fastapi.responses import JSONResponse
-from prometheus_client import Counter
+from prometheus_client import Counter, Gauge
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 
@@ -22,6 +22,10 @@ settings = get_settings()
 configure_logging("order-service")
 log = logging.getLogger("bookstore.order")
 RECOVERED = Counter("order_recovered_creating_total", "CREATING orders failed by the recovery worker (REC-01)")
+STALE_CREATING = Gauge("order_stale_creating", "CREATING orders past the REC-01 threshold")
+ORDER_STATUS = Gauge("order_status", "Orders by current status", ["status"])
+ORDER_STATES = ("CREATING", "PENDING_PAYMENT", "CONFIRMED", "PROCESSING", "SHIPPING",
+                "DELIVERED", "CANCELLED", "FAILED", "RETURNING", "RETURNED")
 
 
 def _test_crash_after_outbox_send(ev) -> None:
@@ -46,7 +50,17 @@ async def _recovery_loop(stop: asyncio.Event) -> None:
 async def _metrics_loop(stop: asyncio.Event) -> None:
     while not stop.is_set():
         with suppress(Exception):
-            await refresh_backlog_metrics(engine)
+            await refresh_backlog_metrics(engine, ("catalog", "payment", "shipping", "notification"))
+            async with engine.connect() as conn:
+                rows = (await conn.execute(text("""
+                    SELECT status, count(*),
+                           count(*) FILTER (WHERE status='CREATING' AND created_at < now() - make_interval(secs => :threshold))
+                    FROM orders GROUP BY status
+                """), {"threshold": settings.recovery_threshold_s})).all()
+            counts = {state: count for state, count, _ in rows}
+            for state in ORDER_STATES:
+                ORDER_STATUS.labels(state).set(counts.get(state, 0))
+            STALE_CREATING.set(sum(stale for _, _, stale in rows))
         with suppress(asyncio.TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=15)
 

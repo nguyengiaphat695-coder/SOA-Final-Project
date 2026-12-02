@@ -26,7 +26,7 @@
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
       "id": 100,
       "panels": [],
-      "title": "1. Trạng thái Up/Down của 6 Targets (Gateway & Microservices)",
+      "title": "1. Trạng thái 7 nguồn giám sát",
       "type": "row"
     },
     {
@@ -68,14 +68,14 @@
         {
           "datasource": { "type": "prometheus", "uid": "bookstore3p-prometheus" },
           "editorMode": "code",
-          "expr": "up{job=~\"api-gateway|auth-service|catalog-service|order-service|shipping-service|payment-service\"}",
+          "expr": "up{job=~\"api-gateway|auth-service|catalog-service|order-service|shipping-service|payment-service|notification-service\"}",
           "instant": true,
           "legendFormat": "{{job}}",
           "range": false,
           "refId": "A"
         }
       ],
-      "title": "Trạng thái 6 Targets (Prometheus Scrape)",
+      "title": "Trạng thái scrape Gateway và sáu service",
       "type": "stat"
     },
     {
@@ -116,7 +116,8 @@
           "editorMode": "code",
           "expr": "sum by (job) (rate(http_requests_total[1m]))",
           "legendFormat": "{{job}}",
-          "range": true,
+          "instant": true,
+          "range": false,
           "refId": "A"
         },
         {
@@ -335,12 +336,13 @@
         {
           "datasource": { "type": "prometheus", "uid": "bookstore3p-prometheus" },
           "editorMode": "code",
-          "expr": "sum by (job) (rate(http_requests_total{status=~\"4xx|5xx\"}[1m])) / clamp_min(sum by (job) (rate(http_requests_total[1m])), 0.0001)",
+          "expr": "((sum by (job) (rate(http_requests_total{handler!~\"/metrics|/health\",status=~\"4xx|5xx\"}[5m]))) or (0 * (sum by (job) (rate(http_requests_total{handler!~\"/metrics|/health\"}[5m]))))) / ((sum by (job) (rate(http_requests_total{handler!~\"/metrics|/health\"}[5m]))) > 0)",
           "legendFormat": "{{job}} error rate",
           "range": true,
           "refId": "A"
         }
       ],
+      "description": "Tỷ lệ 4xx/5xx trên request API. Thiếu lưu lượng thì không có tỷ lệ.",
       "title": "Tỷ lệ % lỗi HTTP (4xx + 5xx) theo Service",
       "type": "timeseries"
     },
@@ -403,6 +405,98 @@
       ],
       "title": "Kết nối hoạt động của Nginx API Gateway",
       "type": "timeseries"
+    },
+    {
+      "id": 20,
+      "title": "Tổng request HTTP theo service",
+      "description": "Counter của tiến trình, có thể reset khi khởi động lại.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (job) (http_requests_total{handler!~\"/metrics|/health\"}) or nginx_http_requests_total",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "Gateway có phản hồi stub_status",
+      "description": "1 khi exporter kết nối được Nginx, 0 khi Nginx không phản hồi.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "nginx_up",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ],
   "refresh": "10s",

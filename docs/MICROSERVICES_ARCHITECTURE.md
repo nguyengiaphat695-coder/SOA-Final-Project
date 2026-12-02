@@ -416,7 +416,7 @@ Secret chỉ nằm trong `.env` (đã nằm trong `.gitignore`), không có tron
 
 **Healthcheck.** `/health`: tiến trình sống (Docker healthcheck). `/ready`: kết nối được database của mình (Gateway và người vận hành dùng khi chẩn đoán). Không đưa `/ready` của service khác vào healthcheck để tránh lỗi dây chuyền khi khởi động.
 
-**Log có correlation ID.** Nginx đặt `X-Request-ID` (`$request_id`) nếu thiếu và chuyển tiếp; service ghi log JSON một dòng: `ts`, `level`, `service`, `request_id`, `method`, `path`, `status`, `duration_ms`, `user_role`; lời gọi nội bộ và sự kiện outbox mang theo `request_id` gốc → lần được một yêu cầu xuyên service. Không ghi body chứa dữ liệu cá nhân, token.
+**Log có correlation ID.** Nginx gán `X-Request-ID` nếu thiếu hoặc sai định dạng. Gateway ghi JSON theo nhóm upstream và dùng danh sách đường dẫn tĩnh cho trường `uri`. Các service ghi một dòng JSON với method, route template, status, thời gian xử lý và `request_id`. Lời gọi nội bộ và sự kiện outbox mang ID gốc. Access log bỏ query string, header xác thực, đường dẫn động và body.
 
 **Chỉ số Prometheus.** Kỹ thuật (đã có ở baseline): `http_requests_total`, `http_request_duration_seconds` theo `handler`, `method`, `status`; nginx-exporter. Nghiệp vụ (mới, BR-RPT-08):
 
@@ -436,7 +436,7 @@ Secret chỉ nằm trong `.env` (đã nằm trong `.gitignore`), không có tron
 
 Nhãn chỉ là tập giá trị cố định (phương thức, lý do, kết quả, tên service) — **không** có mã đơn, email, user id.
 
-**Grafana.** Giữ dashboard kỹ thuật baseline (target up/down, RPS, p95, lỗi 4xx/5xx, kết nối Nginx). Thêm dashboard **nghiệp vụ**: đơn tạo/hủy theo thời gian, đơn treo, giao dịch chưa rõ, outbox tồn đọng và tuổi, thư lỗi, hoàn tiền chờ, COD chưa đối soát. Ngưỡng cảnh báo (SHOULD): đơn treo > 0 trong 5 phút; outbox cũ nhất > 10 phút; giao dịch chưa rõ > 0 quá 1 giờ.
+**Grafana P6-09.** Dashboard kỹ thuật dùng 7 scrape target, gồm sáu service và Nginx exporter. Gateway cung cấp `nginx_up`, bộ đếm request và kết nối qua exporter. Độ trễ và tỷ lệ lỗi HTTP lấy từ sáu service. Dashboard vận hành dùng `order_status`, `order_stale_creating` theo ngưỡng REC-01, `payment_attempt_status`, `payment_refunds_requested`, `payment_cod_unsettled`, `notification_status`, `outbox_backlog`, `outbox_oldest_pending_age_seconds` và `outbox_dispatch_total`. Panel vận hành kiểm `up` để tránh hiển thị mẫu cũ khi service mất kết nối. UC28 lấy ba API tóm tắt quản trị qua Gateway, mỗi API tính từ database của service sở hữu.
 
 ---
 

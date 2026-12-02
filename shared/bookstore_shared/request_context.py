@@ -90,7 +90,8 @@ class AccessLogMiddleware:
             await self.app(scope, receive, capture)
         finally:
             if scope.get("path") not in ("/health", "/metrics"):
-                self.log.info("%s %s %s %.1fms", scope.get("method"), scope.get("path"), status["code"],
+                route = getattr(scope.get("route"), "path", None) or "[unmatched]"
+                self.log.info("%s %s %s %.1fms", scope.get("method"), route, status["code"],
                               (time.perf_counter() - started) * 1000)
 
 

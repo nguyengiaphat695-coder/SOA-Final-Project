@@ -25,6 +25,7 @@
       <div class="admin-workspace">
       <nav class="admin-nav" aria-label="Điều hướng quản trị">
         <button type="button" data-admin-tab="work" aria-current="page" class="admin-tab px-4 py-2.5 text-sm font-bold bg-[#C92127] text-white">Việc cần xử lý</button>
+        <button type="button" data-admin-tab="dashboard" class="admin-tab px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100">Dashboard kinh doanh</button>
         <button type="button" data-admin-tab="books" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Sách &amp; Tồn kho</button>
         <button type="button" data-admin-tab="orders" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Đơn hàng</button>
         <button type="button" data-admin-tab="vouchers" class="admin-tab px-4 py-2.5 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100">Mã giảm giá</button>
@@ -35,6 +36,16 @@
         <button type="button" data-admin-tab="mail" class="admin-tab px-4 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-100">Thông báo</button>
       </nav>
       <div class="admin-content">
+        <section id="tab-dashboard" class="admin-section hidden bg-white rounded-2xl p-5 border border-gray-200 space-y-4">
+          <div class="store-section-head"><h2>Dashboard kinh doanh</h2></div>
+          <form id="admin-report-period" class="flex flex-wrap items-end gap-3">
+            <label class="text-sm">Từ ngày <input class="block rounded-lg border p-2" type="date" name="date_from" /></label>
+            <label class="text-sm">Đến ngày <input class="block rounded-lg border p-2" type="date" name="date_to" /></label>
+            <button class="store-button" type="submit">Xem báo cáo</button>
+          </form>
+          <p id="admin-report-note" class="text-sm text-gray-600" role="status">Giờ Việt Nam. Để trống để xem toàn bộ.</p>
+          <div id="admin-report-sections" class="space-y-4" aria-live="polite"></div>
+        </section>
         <section id="tab-work" class="admin-section bg-white rounded-2xl p-5 border border-gray-200 space-y-4">
           <div class="store-section-head"><h2>Việc cần xử lý</h2><button id="btn-refresh-queues" class="store-text-link" type="button">Tải lại</button></div>
           <div id="admin-queues" class="admin-queue-grid" aria-live="polite">Đang tải hàng đợi…</div>

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, status
 from fastapi.responses import JSONResponse
+from prometheus_client import Gauge
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,10 +17,31 @@ from app.exceptions import register_exception_handlers
 from app.routers import admin, fulfillment, internal, payments
 from app.schemas import HealthView
 from bookstore_shared.http_client import InternalClient
-from bookstore_shared.outbox import HttpEventSender, OutboxWorker
+from bookstore_shared.outbox import HttpEventSender, OutboxWorker, refresh_backlog_metrics
 
 settings = get_settings()
 configure_logging("payment-service")
+ATTEMPTS = Gauge("payment_attempt_status", "Payment attempts by current status", ["status"])
+OPEN_REFUNDS = Gauge("payment_refunds_requested", "Simulated refunds in REQUESTED status")
+OPEN_COD = Gauge("payment_cod_unsettled", "Collected COD records awaiting settlement")
+
+
+async def _metrics_loop(stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        with suppress(Exception):
+            await refresh_backlog_metrics(engine, ("order",))
+            async with engine.connect() as conn:
+                counts = dict((await conn.execute(text("SELECT status, count(*) FROM payment_attempts GROUP BY status"))).all())
+                totals = (await conn.execute(text("""
+                    SELECT (SELECT count(*) FROM refunds WHERE status='REQUESTED'),
+                           (SELECT count(*) FROM cod_records WHERE status='COLLECTED')
+                """))).one()
+            for state in ("PENDING", "UNCERTAIN", "PAID", "FAILED", "EXPIRED", "REFUND_PENDING", "REFUNDED"):
+                ATTEMPTS.labels(state).set(counts.get(state, 0))
+            OPEN_REFUNDS.set(totals[0])
+            OPEN_COD.set(totals[1])
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=15)
 
 
 def _test_crash_after_send(event):
@@ -34,7 +56,8 @@ async def lifespan(_: FastAPI):
     sender = HttpEventSender(client, {"order": settings.order_service_url.rstrip("/")}, ROUTES)
     hooks = {"after_send": _test_crash_after_send} if settings.payment_test_profile else None
     worker = OutboxWorker(engine, sender, destinations=("order",), hooks=hooks)
-    tasks = [asyncio.create_task(worker.run_forever(stop)), asyncio.create_task(reconcile.worker_loop(stop))]
+    tasks = [asyncio.create_task(worker.run_forever(stop)), asyncio.create_task(reconcile.worker_loop(stop)),
+             asyncio.create_task(_metrics_loop(stop))]
     try:
         yield
     finally:

@@ -11,6 +11,7 @@ from app import attempts, reconcile, vnpay
 from app.database import get_db
 from app.security import require_admin
 from bookstore_shared.errors import ApiError
+from bookstore_shared.reporting import report_period
 
 router = APIRouter(prefix="/api/v1/admin/payments", tags=["Admin Payments"], dependencies=[Depends(require_admin)])
 
@@ -117,12 +118,29 @@ async def acknowledge(attempt_id: UUID, body: Acknowledge, admin=Depends(require
 
 
 @router.get("/summary")
-async def summary(db=Depends(get_db)):
+async def summary(db=Depends(get_db), period=Depends(report_period)):
     async with db.begin():
         row = (await db.execute(text("""
-            SELECT (SELECT coalesce(sum(amount),0) FROM payment_attempts WHERE status IN ('PAID','REFUND_PENDING','REFUNDED')) AS vnpay_received,
-                   (SELECT coalesce(sum(amount),0) FROM cod_records WHERE status IN ('COLLECTED','SETTLED')) AS cod_collected,
-                   (SELECT coalesce(sum(amount),0) FROM refunds WHERE status='REQUESTED') AS refund_requested,
-                   (SELECT coalesce(sum(amount),0) FROM refunds WHERE status='COMPLETED') AS refunded
-        """))).mappings().one()
-    return {key: int(amount) for key, amount in row.items()}
+            WITH bounds AS (SELECT CAST(:start AS timestamptz) AS start_at, CAST(:end AS timestamptz) AS end_at),
+            receipts AS (
+                SELECT coalesce(sum(amount),0) AS collected,
+                       coalesce(sum(amount) FILTER (WHERE status='COLLECTED'),0) AS unsettled
+                FROM cod_records, bounds WHERE status IN ('COLLECTED','SETTLED')
+                  AND (start_at IS NULL OR collected_at >= start_at) AND (end_at IS NULL OR collected_at < end_at)
+            )
+            SELECT (SELECT coalesce(sum(amount),0) FROM payment_attempts, bounds
+                       WHERE status IN ('PAID','REFUND_PENDING','REFUNDED')
+                         AND (start_at IS NULL OR paid_at >= start_at) AND (end_at IS NULL OR paid_at < end_at)) AS vnpay_received,
+                   receipts.collected AS cod_collected, receipts.unsettled AS cod_unsettled,
+                   (SELECT coalesce(sum(amount),0) FROM cod_records, bounds WHERE status='SETTLED'
+                       AND (start_at IS NULL OR settled_at >= start_at) AND (end_at IS NULL OR settled_at < end_at)) AS cod_settled,
+                   (SELECT coalesce(sum(amount),0) FROM refunds, bounds WHERE status='REQUESTED'
+                       AND (start_at IS NULL OR requested_at >= start_at) AND (end_at IS NULL OR requested_at < end_at)) AS refund_requested,
+                   (SELECT coalesce(sum(amount),0) FROM refunds, bounds WHERE status='COMPLETED'
+                       AND (start_at IS NULL OR completed_at >= start_at) AND (end_at IS NULL OR completed_at < end_at)) AS refunded
+            FROM receipts
+        """), period)).mappings().one()
+    result = {key: int(amount) for key, amount in row.items()}
+    result["total_received"] = result["vnpay_received"] + result["cod_collected"]
+    result["net_received"] = result["total_received"] - result["refunded"]
+    return result

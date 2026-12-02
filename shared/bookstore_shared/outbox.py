@@ -260,16 +260,18 @@ class OutboxWorker:
                     pass
 
 
-async def refresh_backlog_metrics(engine) -> dict[str, tuple[int, float]]:
+async def refresh_backlog_metrics(engine, destinations=()) -> dict[str, tuple[int, float]]:
     """Gauges per destination only (no ids, emails or other PII as labels)."""
     async with engine.connect() as conn:
         rows = (await conn.execute(text("""SELECT destination, count(*), COALESCE(EXTRACT(EPOCH FROM now() - min(created_at)), 0)
                                              FROM outbox_events WHERE status = 'PENDING' GROUP BY destination"""))).all()
     seen = {}
-    for dest, n, age in rows:
+    observed = {dest: (n, float(age)) for dest, n, age in rows}
+    for dest in destinations or observed:
+        n, age = observed.get(dest, (0, 0.0))
         BACKLOG.labels(dest).set(n)
-        OLDEST_AGE.labels(dest).set(float(age))
-        seen[dest] = (n, float(age))
+        OLDEST_AGE.labels(dest).set(age)
+        seen[dest] = (n, age)
     return seen
 
 

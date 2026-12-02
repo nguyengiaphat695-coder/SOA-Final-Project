@@ -183,13 +183,31 @@ async def start_processing(db, order_id, admin_id) -> dict:
     return order_view(o)
 
 
-async def summary(db) -> dict:
+async def summary(db, period) -> dict:
     async with db.begin():
-        by_status = dict((await db.execute(text("SELECT status, count(*) FROM orders GROUP BY status"))).all())
-        revenue = (await db.execute(text("SELECT COALESCE(sum(total_amount), 0) FROM orders WHERE status = 'DELIVERED'"))).scalar_one()
-        pending_value = (await db.execute(text("""SELECT COALESCE(sum(total_amount), 0) FROM orders
-                                                   WHERE status IN ('CONFIRMED','PROCESSING','SHIPPING')"""))).scalar_one()
+        counts = (await db.execute(text("""
+            SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day, status, count(*) AS count,
+                   COALESCE(sum(total_amount) FILTER (WHERE status IN ('CONFIRMED','PROCESSING','SHIPPING')), 0) AS open_value
+            FROM orders
+            WHERE (CAST(:start AS timestamptz) IS NULL OR created_at >= :start)
+              AND (CAST(:end AS timestamptz) IS NULL OR created_at < :end)
+            GROUP BY day, status ORDER BY day, status
+        """), period)).all()
+        revenue = (await db.execute(text("""
+            SELECT COALESCE(sum(total_amount), 0) AS delivered_revenue,
+                   COALESCE(sum(subtotal - discount_amount), 0) AS delivered_goods,
+                   COALESCE(sum(shipping_fee), 0) AS delivered_shipping
+            FROM orders WHERE status = 'DELIVERED'
+              AND (CAST(:start AS timestamptz) IS NULL OR delivered_at >= :start)
+              AND (CAST(:end AS timestamptz) IS NULL OR delivered_at < :end)
+        """), period)).mappings().one()
         backlog = (await db.execute(text("""SELECT destination, count(*), min(created_at) FROM outbox_events WHERE status = 'PENDING'
                                              GROUP BY destination"""))).all()
-    return {"orders_by_status": by_status, "delivered_revenue": int(revenue), "open_orders_value": int(pending_value),
+    by_status, by_day = {}, {}
+    for day, status, count, _ in counts:
+        by_status[status] = by_status.get(status, 0) + count
+        by_day.setdefault(day.isoformat(), {})[status] = count
+    return {"orders_by_status": by_status, "orders_by_day": by_day,
+            **{key: int(amount) for key, amount in revenue.items()},
+            "open_orders_value": sum(int(row.open_value) for row in counts),
             "outbox_pending": {d: {"count": n, "oldest": _iso(t)} for d, n, t in backlog}}

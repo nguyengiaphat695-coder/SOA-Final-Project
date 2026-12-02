@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 39,
+  "version": 1,
+  "uid": "bookstore3p-operations",
+  "title": "BookStore3P — Vận hành nghiệp vụ",
+  "tags": [
+    "bookstore3p"
+  ],
+  "timezone": "browser",
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Sự kiện Outbox đang chờ",
+      "description": "Số sự kiện PENDING theo service phát và điểm đến.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(outbox_backlog) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}} → {{destination}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Tuổi sự kiện chờ lâu nhất",
+      "description": "Thời gian từ khi tạo sự kiện PENDING lâu nhất.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(outbox_oldest_pending_age_seconds) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}} → {{destination}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Đơn CREATING quá hạn",
+      "description": "Dùng cùng ngưỡng REC-01 như worker Order.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(order_stale_creating) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Lần thử VNPay UNCERTAIN",
+      "description": "Ảnh chụp trạng thái tại Payment.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(payment_attempt_status{status=\"UNCERTAIN\"}) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Email FAILED",
+      "description": "Trạng thái hiện tại trong Notification.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(notification_status{status=\"FAILED\"}) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Hoàn tiền REQUESTED",
+      "description": "Yêu cầu hoàn mô phỏng chờ xử lý.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(payment_refunds_requested) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "COD chưa đối soát",
+      "description": "Bản ghi đang COLLECTED.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(payment_cod_unsettled) and on (job, instance) (up == 1)",
+          "legendFormat": "{{job}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Đơn theo trạng thái",
+      "description": "Số đơn hiện tại theo trạng thái, gồm đơn tạo và hủy.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 16,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(order_status) and on (job, instance) (up == 1)",
+          "legendFormat": "{{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Lần thử thanh toán theo trạng thái",
+      "description": "Ảnh chụp trạng thái trong Payment.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(payment_attempt_status) and on (job, instance) (up == 1)",
+          "legendFormat": "{{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Kết quả gửi Outbox",
+      "description": "Số lần gửi trong 5 phút theo đích và kết quả.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bookstore3p-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Không có dữ liệu"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bookstore3p-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "increase(outbox_dispatch_total[5m])",
+          "legendFormat": "{{job}} {{destination}} {{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { apiFetch, isAdmin, requireAuth, sessionReady } from "./api.js";
 import { bindAdminReviews } from "./reviews.js";
 import { bindAdminWork } from "./admin-work.js";
+import { bindAdminDashboard } from "./admin-dashboard.js";
 import {
   bindFallbackImages,
   escapeHtml,
@@ -772,11 +773,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("admin-panel").classList.remove("hidden");
   const loadReviews = bindAdminReviews();
   const work = bindAdminWork({ navigate, reloadMeta: loadMetaLists });
+  const loadDashboard = bindAdminDashboard();
 
   async function openTab(tab) {
     switchAdminTab(tab);
     const loaders = {
-      work: work.loadQueues, books: loadAdminBooks, orders: loadAdminOrders, shipments: loadAdminShipments,
+      work: work.loadQueues, dashboard: loadDashboard, books: loadAdminBooks, orders: loadAdminOrders, shipments: loadAdminShipments,
       vouchers: loadAdminVouchers, payments: () => Promise.all([loadAdminPayments(), loadFulfillmentPayments()]),
       reviews: loadReviews, catalog: work.loadCollections, mail: work.loadMail,
     };

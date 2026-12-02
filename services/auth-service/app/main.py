@@ -33,7 +33,7 @@ ROUTES = {
 async def _metrics_loop(stop: asyncio.Event) -> None:
     while not stop.is_set():
         with suppress(Exception):
-            await refresh_backlog_metrics(engine)
+            await refresh_backlog_metrics(engine, (DESTINATION,))
         with suppress(asyncio.TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=15)
 

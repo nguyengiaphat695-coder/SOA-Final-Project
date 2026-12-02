@@ -14,6 +14,7 @@ from app.security import require_admin
 from app.vouchers import COLUMNS as VOUCHER_COLUMNS
 from bookstore_shared.auth import Principal
 from bookstore_shared.errors import ApiError
+from bookstore_shared.reporting import report_period
 
 router = APIRouter(prefix="/api/v1/admin", tags=["Admin Orders & Vouchers"])
 
@@ -39,8 +40,8 @@ async def return_inspection(order_id: uuid.UUID, body: ReturnInspection, admin: 
 
 
 @router.get("/orders/summary")
-async def summary(_: Principal = Depends(require_admin), db=Depends(get_db)) -> dict:
-    return await orders.summary(db)
+async def summary(_: Principal = Depends(require_admin), db=Depends(get_db), period=Depends(report_period)) -> dict:
+    return await orders.summary(db, period)
 
 
 @router.get("/orders")
