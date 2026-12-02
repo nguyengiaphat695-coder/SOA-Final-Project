@@ -16,6 +16,7 @@ OPEN = {"PENDING", "UNCERTAIN"}
 EVIDENCE = {"IPN", "QUERYDR", "ADMIN"}
 ROUTES = {("order", f"ATTEMPT_{status}"): ("POST", "/internal/orders/{order_id}/payment-events")
           for status in ("PAID", "FAILED", "EXPIRED", "UNCERTAIN")}
+ROUTES["order", "REFUND_COMPLETED"] = ("POST", "/internal/orders/{order_id}/payment-events")
 
 
 async def lock(db, key):

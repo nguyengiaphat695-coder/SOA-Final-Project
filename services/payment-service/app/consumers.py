@@ -1,4 +1,4 @@
-"""Order outbox consumers for P6-05. Each route commits before returning success."""
+"""Order outbox consumers. Each route commits before returning success."""
 from sqlalchemy import text
 
 from app import attempts
@@ -40,6 +40,23 @@ async def cancel_cod(db, order_id):
                                     {"o": order_id})).mappings().one()
             if row["status"] != "CANCELLED":
                 raise ApiError(409, "COD_ALREADY_COLLECTED", "COD đã được thu")
+        return {"cod_id": row["id"], "status": row["status"]}
+
+
+async def collect_cod(db, order_id, collected_at):
+    async with db.begin():
+        await attempts.lock(db, f"cod:{order_id}")
+        args = {"order": order_id, "at": collected_at}
+        row = (await db.execute(text("""
+            UPDATE cod_records SET status='COLLECTED',collected_at=:at,updated_at=now()
+            WHERE order_id=:order AND status='COD_PENDING' RETURNING id,status
+        """), args)).mappings().first()
+        if row is not None:
+            await attempts.log(db, "COD_EVENT", cod_id=row["id"], status="COLLECTED", note="COLLECT_COD")
+        else:
+            row = (await db.execute(text("SELECT id,status FROM cod_records WHERE order_id=:order"), args)).mappings().first()
+            if row is None or row["status"] not in {"COLLECTED", "SETTLED"}:
+                raise ApiError(409, "NOT_READY", "COD chưa sẵn sàng ghi nhận")
         return {"cod_id": row["id"], "status": row["status"]}
 
 

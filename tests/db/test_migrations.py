@@ -17,6 +17,7 @@ HEADS["auth-service"] = "0003_contract"      # P6-02: Backfill + Contract for au
 HEADS["catalog-service"] = "0003_contract"   # P6-03: Backfill + Contract for catalog_db (N-09)
 HEADS["order-service"] = "0003_contract"     # P6-04: Backfill + Contract for order_db (N-09)
 HEADS["payment-service"] = "0003_contract"   # P6-05: Backfill + Contract for payment_db (N-09)
+HEADS["shipping-service"] = "0003_contract"  # P6-06: contract on an empty shipping_db
 
 
 def test_notification_initial_revision_is_the_target_schema():
@@ -83,3 +84,30 @@ def test_expected_db_guard_refuses_wrong_database(admin_url):
                        capture_output=True, text=True, encoding="utf-8", env=env)
     assert r.returncode != 0 and "refusing to migrate" in (r.stdout + r.stderr)
     assert _tables(db_url(admin_url, name)) == set()
+
+
+def test_shipping_contract_refuses_populated_baseline_without_changes(admin_url):
+    name = f"mig_shipping_guard_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(admin_url, autocommit=True) as conn:
+        conn.execute(f'CREATE DATABASE "{name}"')
+    url = db_url(admin_url, name)
+    result = _alembic("shipping-service", url, "upgrade", "0002_expand")
+    assert result.returncode == 0, result.stderr
+    with psycopg.connect(url) as conn:
+        shipment_id = conn.execute("""
+            INSERT INTO shipments (id,tracking_code,order_id,order_code,user_id,carrier_name,recipient_name,
+                                   recipient_phone,province,full_address,zone,shipping_fee,status,created_at,updated_at)
+            VALUES (gen_random_uuid(),'LEGACY-SHIP',gen_random_uuid(),'LEGACY-ORDER',gen_random_uuid(),
+                    'Legacy carrier','Legacy fixture','0900000000','Fixture province','Fixture address','LEGACY',
+                    18000,'READY_TO_SHIP',now(),now()) RETURNING id
+        """).fetchone()[0]
+        conn.execute("""
+            INSERT INTO tracking_events (id,shipment_id,status,description,created_by,created_at)
+            VALUES (gen_random_uuid(),%s,'READY_TO_SHIP','Baseline event','system',now())
+        """, (shipment_id,))
+        snapshots = [conn.execute(f"SELECT * FROM {table}").fetchall() for table in ("shipments", "tracking_events")]
+    result = _alembic("shipping-service", url, "upgrade", "head")
+    assert result.returncode != 0 and "approved" in result.stderr
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == ("0002_expand",)
+        assert [conn.execute(f"SELECT * FROM {table}").fetchall() for table in ("shipments", "tracking_events")] == snapshots

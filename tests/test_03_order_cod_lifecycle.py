@@ -1,11 +1,7 @@
-"""COD order (UC09/UC10/UC12). P6-04 delivers the order up to CONFIRMED; the shipment lifecycle is P6-06.
-
-Baseline (evidence: P6-04 report §12): one test posted a free-form shipping_address and expected a tracking_code and the
-whole delivery chain synchronously. P6-04 takes address_id + what the customer saw (BR-CHK-02), and the shipment is
-created by the Shipping consumer of CREATE_SHIPMENT (P6-06), so that part is xfail(strict) until P6-06.
-"""
+"""COD checkout and the asynchronous Shipping lifecycle (UC09/UC10/UC22)."""
 import httpx
-import pytest
+
+from tests.p604.conftest import wait_until
 
 
 def test_cart_shipping_quote_and_cod_order_confirmed(
@@ -51,7 +47,6 @@ def test_cart_shipping_quote_and_cod_order_confirmed(
     assert d["items"][0]["isbn_snapshot"] == book["isbn13"] and d["items"][0]["unit_price"] == 100000
 
 
-@pytest.mark.xfail(strict=True, reason="P6-06: Shipping consumes CREATE_SHIPMENT and drives the delivery lifecycle")
 def test_cod_delivery_lifecycle_after_shipping(
     http_client: httpx.Client,
     admin_headers: dict[str, str],
@@ -66,14 +61,24 @@ def test_cod_delivery_lifecycle_after_shipping(
     assert order_res.status_code == 201
     order_id = order_res.json()["order_id"]
 
-    ship_res = http_client.get(f"/api/v1/shipments/order/{order_id}", headers=cust_headers)
+    def shipment_created():
+        response = http_client.get(f"/api/v1/shipments/by-order/{order_id}", headers=cust_headers)
+        return response if response.status_code != 404 else None
+
+    ship_res = wait_until(shipment_created)
+    assert ship_res is not None, "CREATE_SHIPMENT not consumed"
     assert ship_res.status_code == 200
     shipment = ship_res.json()
     assert shipment["status"] == "READY_TO_SHIP"
-    for ship_status in ("PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"):
-        upd = http_client.patch(f"/api/v1/shipments/admin/{shipment['id']}/status", headers=admin_headers,
-                                json={"status": ship_status, "location": "Kho TP.HCM", "description": ship_status})
-        assert upd.status_code == 200
+    started = http_client.post(f"/api/v1/admin/orders/{order_id}/start-processing", headers=admin_headers)
+    assert started.status_code == 200, started.text
+    ship_path = f"/api/v1/admin/shipments/{shipment['id']}"
+    handed_over = http_client.post(ship_path + "/handover", headers=admin_headers)
+    assert handed_over.status_code == 200, handed_over.text
+    for ship_status in ("IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"):
+        upd = http_client.post(ship_path + "/events", headers=admin_headers,
+                                json={"status": ship_status, "location": "Kho TP.HCM"})
+        assert upd.status_code == 200, upd.text
     final = http_client.get(f"/api/v1/orders/{order_id}", headers=cust_headers).json()["order"]
     assert final["status"] == "DELIVERED"
     assert final["payment_status"] == "PAID"

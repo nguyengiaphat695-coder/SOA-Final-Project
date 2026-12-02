@@ -13,7 +13,7 @@ from app.database import engine, get_db
 from app.attempts import ROUTES
 from app import reconcile
 from app.exceptions import register_exception_handlers
-from app.routers import admin, internal, payments
+from app.routers import admin, fulfillment, internal, payments
 from app.schemas import HealthView
 from bookstore_shared.http_client import InternalClient
 from bookstore_shared.outbox import HttpEventSender, OutboxWorker
@@ -60,6 +60,7 @@ register_exception_handlers(app)
 app.include_router(payments.router)
 app.include_router(internal.router)
 app.include_router(admin.router)
+app.include_router(fulfillment.router)
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 

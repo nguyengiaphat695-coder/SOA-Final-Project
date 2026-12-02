@@ -38,6 +38,10 @@ class CancelCOD(BaseModel):
     reason: str = Field(min_length=1, max_length=50)
 
 
+class CollectCOD(BaseModel):
+    collected_at: AwareDatetime
+
+
 class RequestRefund(BaseModel):
     attempt_id: UUID
     order_id: UUID
@@ -72,6 +76,11 @@ async def create_cod(body: CreateCOD, response: Response, db=Depends(get_db)):
 @router.post("/cod-records/{order_id}/cancel")
 async def cancel_cod(order_id: UUID, body: CancelCOD, db=Depends(get_db)):
     return await consumers.cancel_cod(db, order_id)
+
+
+@router.post("/cod-records/{order_id}/collected")
+async def collect_cod(order_id: UUID, body: CollectCOD, db=Depends(get_db)):
+    return await consumers.collect_cod(db, order_id, body.collected_at)
 
 
 @router.post("/refunds", status_code=201)

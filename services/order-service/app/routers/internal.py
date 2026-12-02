@@ -4,24 +4,45 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app import payments
+from app import fulfillment, payments
 from app.config import get_settings
 from app.database import get_db
 from bookstore_shared.internal_auth import require_internal_caller
 
 payment_caller = require_internal_caller("payment-service", token_getter=lambda: get_settings().internal_service_token)
-router = APIRouter(prefix="/internal/orders", dependencies=[Depends(payment_caller)])
+shipping_caller = require_internal_caller("shipping-service", token_getter=lambda: get_settings().internal_service_token)
+router = APIRouter(prefix="/internal/orders")
 
 
 class PaymentEvent(BaseModel):
     order_id: UUID | None = None
-    type: Literal["ATTEMPT_PAID", "ATTEMPT_FAILED", "ATTEMPT_EXPIRED", "ATTEMPT_UNCERTAIN"]
+    type: Literal["ATTEMPT_PAID", "ATTEMPT_FAILED", "ATTEMPT_EXPIRED", "ATTEMPT_UNCERTAIN", "REFUND_COMPLETED"]
     attempt_id: UUID
     amount: int = Field(ge=5000, strict=True)
     evidence: Literal["IPN", "QUERYDR", "ADMIN"]
     occurred_at: AwareDatetime
+    refund_id: UUID | None = None
 
 
-@router.post("/{order_id}/payment-events")
+@router.post("/{order_id}/payment-events", dependencies=[Depends(payment_caller)])
 async def payment_event(order_id: UUID, body: PaymentEvent, db=Depends(get_db)):
     return await payments.receive(db, order_id, body)
+
+
+class Handover(BaseModel):
+    shipment_id: UUID
+
+
+class ShippingEvent(BaseModel):
+    type: Literal["DELIVERED", "RETURNING"]
+    occurred_at: AwareDatetime
+
+
+@router.post("/{order_id}/handover", dependencies=[Depends(shipping_caller)])
+async def handover(order_id: UUID, body: Handover, db=Depends(get_db)):
+    return await fulfillment.handover(db, order_id)
+
+
+@router.post("/{order_id}/shipping-events", dependencies=[Depends(shipping_caller)])
+async def shipping_event(order_id: UUID, body: ShippingEvent, db=Depends(get_db)):
+    return await fulfillment.shipping_event(db, order_id, body)

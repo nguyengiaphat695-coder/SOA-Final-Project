@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, status
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from app import clients
 from app.config import get_settings
 from bookstore_shared.request_context import AccessLogMiddleware, RequestIdMiddleware, configure_logging
-from app.database import Base, engine, get_db
+from app.database import get_db
 from app.exceptions import register_exception_handlers
 from app.routers import admin_shipments, internal, quotes, shipping
 from app.schemas import HealthView
@@ -16,10 +18,11 @@ configure_logging("shipping-service")
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield
+async def lifespan(_):
+    try:
+        yield
+    finally:
+        await clients.client.aclose()
 
 
 app = FastAPI(

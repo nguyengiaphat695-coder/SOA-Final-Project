@@ -1,4 +1,4 @@
-"""P6-05 IPN and Return contract through Gateway, with Shipping kept deferred."""
+"""P6-05 IPN and Return contract through Gateway and the Shipping consumer."""
 from urllib.parse import urlsplit
 
 import pytest
@@ -47,10 +47,14 @@ def test_vnpay_ipn_success_creates_shipment_command_and_is_idempotent(http_clien
     assert [e["event_type"] for e in outbox] == ["ORDER_PLACED", "CREATE_SHIPMENT", "PAYMENT_CONFIRMED"]
 
 
-@pytest.mark.xfail(strict=True, reason="P6-06: Shipping consumes CREATE_SHIPMENT after VNPay confirmation")
 def test_vnpay_shipping_consumer_creates_ready_to_ship(http_client, paid_vnpay):
     oid, headers, _ = paid_vnpay
-    shipment = http_client.get(f"/api/v1/shipments/by-order/{oid}", headers=headers)
+    def shipment_created():
+        response = http_client.get(f"/api/v1/shipments/by-order/{oid}", headers=headers)
+        return response if response.status_code != 404 else None
+
+    shipment = wait_until(shipment_created)
+    assert shipment is not None, "CREATE_SHIPMENT not consumed"
     assert shipment.status_code == 200
     assert shipment.json()["status"] == "READY_TO_SHIP"
 

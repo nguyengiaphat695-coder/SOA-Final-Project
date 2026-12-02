@@ -162,7 +162,7 @@ Gỡ `XFAIL` khi nghiệp vụ và bằng chứng tương ứng hoàn tất. Tro
 
 ### P6-05. Payment và VNPay
 
-Bằng chứng ngày 02/12/2026 và các điều kiện bàn giao thuộc [báo cáo nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md). P6-06 chờ quyết định của Architect. P6-10 kiểm tiếp QueryDR với VNPay, phạm vi E-28, các ca Sandbox còn mở và AC-MIG-01.
+Bằng chứng và quyết định của Architect ngày 02/12/2026 thuộc [báo cáo nghiệm thu P6-05](P6_05_FINAL_ACCEPTANCE_REPORT.md). P6-10 kiểm tiếp QueryDR với VNPay, phạm vi E-28, các ca Sandbox còn mở và AC-MIG-01.
 
 | Mục | Nội dung |
 |---|---|
@@ -184,6 +184,8 @@ Bằng chứng ngày 02/12/2026 và các điều kiện bàn giao thuộc [báo 
 | AC | AC-SHP-01 … 04, AC-SHP-06, AC-COD-01/02, AC-REF-01/02, AC-PAY-05, AC-PAY-10, AC-INV-04, AC-OBX-01 (hủy trước tạo vận đơn) |
 | Test hồi quy | REPRO-05 (không xác nhận COD trước giao), REPRO-07 (đơn VNPay đã trả bị hoàn → `RETURNED`, hoàn tiền, nhập kho sau kiểm), REPRO-08 (Shipping ngừng khi IPN → vận đơn được tạo khi Shipping sống lại), REPRO-10 (tra vận đơn không lộ dữ liệu cá nhân); gửi lặp mọi lệnh outbox → không nhập kho hai lần, không hoàn hai lần |
 | Tiêu chí thoát | Chuỗi COD: đặt → bàn giao → giao → thu → đối soát chạy qua Gateway; chuỗi hoàn hàng chạy đủ |
+
+[Báo cáo kiểm chứng P6-06](P6_06_VERIFICATION_REPORT.md) ghi kết quả development/demo. Việc chạy full regression, kiểm toàn bộ hợp đồng FIFO ở môi trường nghiệm thu và diễn tập migration trên bản sao legacy tiếp tục ở P6-10.
 
 ### P6-07. Review
 

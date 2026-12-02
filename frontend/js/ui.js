@@ -65,7 +65,9 @@ const PAYMENT_STATUS_META = {
   PAID: { label: "Đã thanh toán", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   VOID: { label: "Không thu tiền", cls: "bg-gray-100 text-gray-600 border-gray-200" },
   REFUND_PENDING: { label: "Chờ hoàn tiền", cls: "bg-amber-100 text-amber-800 border-amber-200" },
-  REFUNDED: { label: "Đã hoàn tiền", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  REFUNDED: { label: "Đã hoàn tiền mô phỏng", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  COLLECTED: { label: "Đã thu hộ", cls: "bg-blue-100 text-blue-800 border-blue-200" },
+  SETTLED: { label: "Đã đối soát COD", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
   FAILED: { label: "Thanh toán lỗi", cls: "bg-rose-100 text-rose-800 border-rose-200" },
   CANCELLED: { label: "Đã hủy", cls: "bg-gray-100 text-gray-600 border-gray-200" },
 };
@@ -76,7 +78,9 @@ const SHIPMENT_STATUS_META = {
   IN_TRANSIT: { label: "Đang trung chuyển", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" },
   OUT_FOR_DELIVERY: { label: "Đang giao tới bạn", cls: "bg-cyan-100 text-cyan-800 border-cyan-200" },
   DELIVERED: { label: "Giao thành công", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" },
-  RETURNED: { label: "Giao thất bại / Hoàn hàng", cls: "bg-orange-100 text-orange-800 border-orange-200" },
+  DELIVERY_FAILED: { label: "Giao thất bại", cls: "bg-orange-100 text-orange-800 border-orange-200" },
+  RETURNING: { label: "Đang chuyển hoàn", cls: "bg-orange-100 text-orange-800 border-orange-200" },
+  RETURNED: { label: "Cửa hàng đã nhận hàng hoàn", cls: "bg-orange-100 text-orange-800 border-orange-200" },
   CANCELLED: { label: "Đã hủy vận đơn", cls: "bg-rose-100 text-rose-800 border-rose-200" },
 };
 
@@ -429,7 +433,7 @@ export function renderTrackingTimeline(events) {
   if (!events || events.length === 0) {
     return `<div class="text-xs text-gray-500">Chưa có sự kiện vận chuyển nào được ghi nhận.</div>`;
   }
-  const sorted = [...events].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const sorted = [...events].reverse().sort((a, b) => new Date(b.created_at || b.at) - new Date(a.created_at || a.at));
   return `
     <div class="relative space-y-4 pl-7 timeline-line">
       ${sorted
@@ -444,10 +448,10 @@ export function renderTrackingTimeline(events) {
             <div class="bg-white rounded-xl p-3 border ${idx === 0 ? "border-red-200" : "border-gray-200"}">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 ${renderBadge(ev.status, "shipment")}
-                <span class="text-[11px] text-gray-500 font-medium">${formatDateTime(ev.created_at)}</span>
+                <span class="text-[11px] text-gray-500 font-medium">${formatDateTime(ev.created_at || ev.at)}</span>
               </div>
-              <div class="text-xs font-bold text-gray-900 mt-1.5">${escapeHtml(ev.location)}</div>
-              <div class="text-xs text-gray-600 mt-0.5">${escapeHtml(ev.description)}</div>
+              ${ev.location ? `<div class="text-xs font-bold text-gray-900 mt-1.5">${escapeHtml(ev.location)}</div>` : ""}
+              <div class="text-xs text-gray-600 mt-0.5">${escapeHtml(ev.public_description || ev.description)}${ev.delivery_attempt_no ? ` (lần ${ev.delivery_attempt_no})` : ""}</div>
             </div>
           </div>
         `

@@ -137,7 +137,7 @@ QueryDR ký `vnp_IpAddr` bằng địa chỉ máy chủ từ `VNPAY_QUERYDR_IP_A
 | `POST` | `/api/v1/admin/payments/attempts/{attempt_id}/resolve` | Admin (JWT, role admin) | UC24 | Chốt thủ công sau 7 ngày (bằng chứng) | result, evidence {reference, note?, txn_ref, amount, transaction_no, paid_at cho PAID} | 200 | 409 NOT_RESOLVABLE hoặc TRANSACTION_CONFLICT, 422 | — | Trình duyệt |
 | `POST` | `/api/v1/admin/payments/attempts/{attempt_id}/acknowledge` | Admin (JWT, role admin) | UC24 | Đánh dấu đã xem xét cờ review | note | 200 | — | — | Trình duyệt |
 | `GET` | `/api/v1/admin/cod-records` | Admin (JWT, role admin) | UC25 | COD theo trạng thái | status | 200 | — | — | Trình duyệt |
-| `POST` | `/api/v1/admin/cod-records/settle` | Admin (JWT, role admin) | UC25 | Đối soát COD (một hoặc nhiều) | cod_ids[], settlement_ref | 200 {settled[], skipped[]} | 422 | Trạng thái COLLECTED | Trình duyệt |
+| `POST` | `/api/v1/admin/cod-records/settle` | Admin (JWT, role admin) | UC25 | Đối soát COD (một hoặc nhiều) | cod_ids[] (1–100), settlement_ref | 200 {settled[], skipped[]} gồm các mã bản ghi. Trong lô hỗn hợp, chỉ chốt bản ghi COLLECTED | 409 COD_NOT_COLLECTED khi các bản ghi tìm thấy đều chưa thu, 422 | Trạng thái COLLECTED | Trình duyệt |
 | `GET` | `/api/v1/admin/refunds` | Admin (JWT, role admin) | UC26 | Hàng đợi hoàn tiền | status | 200 | — | — | Trình duyệt |
 | `POST` | `/api/v1/admin/refunds/{refund_id}/complete` | Admin (JWT, role admin) | UC26 | Ghi nhận hoàn tất (mô phỏng) | reference_no, note | 200 | 409 ALREADY_COMPLETED, 422 | Trạng thái REQUESTED | Trình duyệt |
 | `GET` | `/api/v1/admin/payments/summary` | Admin (JWT, role admin) | UC28 | Tiền đã thu, COD, hoàn tiền cho dashboard | — | 200 | — | — | Trình duyệt |
@@ -153,15 +153,17 @@ QueryDR ký `vnp_IpAddr` bằng địa chỉ máy chủ từ `VNPAY_QUERYDR_IP_A
 | Method | Path | Quyền | UC | Mô tả | Request | Response | Lỗi | Idempotency | Bên gọi |
 |---|---|---|---|---|---|---|---|---|---|
 | `GET` | `/api/v1/shipping/quote` | Công khai | UC10 | Ước tính phí (hiển thị); phí chính thức tính lại khi đặt | province, item_count, subtotal_after_discount | 200 {zone, fee, free_shipping, eta_days} | 422 | — | Trình duyệt |
-| `GET` | `/api/v1/tracking/{tracking_code}` | Công khai | UC08 | Tra vận đơn công khai (không có dữ liệu cá nhân) | — | 200 {tracking_code, status, province, estimated_delivery_date, events[{status, public_description, at}]} | 404, 429 | — | Trình duyệt |
-| `GET` | `/api/v1/shipments/by-order/{order_id}` | Khách hàng (JWT) | UC13 | Vận đơn đầy đủ của chủ đơn | — | 200 | 403, 404 | — | Trình duyệt |
+| `GET` | `/api/v1/tracking/{tracking_code}` | Công khai | UC08 | Tra vận đơn công khai theo BR-SHP-12 | — | 200 {tracking_code, status, province, estimated_delivery_date, events[{status, public_description, at}]} | 404, 429 RATE_LIMITED | — | Trình duyệt |
+| `GET` | `/api/v1/shipments/by-order/{order_id}` | Chủ đơn hoặc Admin (JWT) | UC13 | Vận đơn và hành trình của đơn đã được phân quyền | — | 200 | 401, 404 (gồm đơn của khách khác) | — | Trình duyệt quản trị/khách |
 | `GET` | `/api/v1/admin/shipments` | Admin (JWT, role admin) | UC22, UC23 | Vận đơn theo trạng thái (cần cập nhật, RETURNING) | status | 200 | — | — | Trình duyệt |
 | `POST` | `/api/v1/admin/shipments/{shipment_id}/handover` | Admin (JWT, role admin) | UC22 | Bàn giao: hỏi Order rồi ghi PICKED_UP | — | 200 | 409 ORDER_NOT_HANDOVERABLE, 503 ORDER_UNAVAILABLE | Trạng thái vận đơn (gửi lại → 200) | Trình duyệt |
-| `POST` | `/api/v1/admin/shipments/{shipment_id}/events` | Admin (JWT, role admin) | UC22 | Cập nhật hành trình: IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED | status, failure_reason?, location? | 200 | 409 INVALID_TRANSITION, 503 ORDER_UNAVAILABLE (DELIVERED, RETURNING) | UNIQUE (shipment, status, lần giao) | Trình duyệt |
+| `POST` | `/api/v1/admin/shipments/{shipment_id}/events` | Admin (JWT, role admin) | UC22 | Cập nhật hành trình: IN_TRANSIT, OUT_FOR_DELIVERY, DELIVERED, DELIVERY_FAILED | status, failure_reason (bắt buộc với DELIVERY_FAILED), location?, delivery_attempt_no? (1–3 với OUT_FOR_DELIVERY/DELIVERY_FAILED) | 200 | 409 INVALID_TRANSITION, 422, 503 ORDER_UNAVAILABLE (DELIVERED, RETURNING) | UNIQUE (shipment, status, lần giao). Gửi cùng số lần giao khi thử lại sau khi vận đơn đã chuyển chặng | Trình duyệt |
 | `POST` | `/internal/shipping-quotes` | Nội bộ (token nội bộ) | UC10 | Phí vận chuyển chính thức cho Saga | province, item_count, subtotal_after_discount | 200 {zone, fee, eta_days} | 422 PROVINCE_UNKNOWN | Chỉ đọc | Order (Saga) |
 | `POST` | `/internal/shipments` | Nội bộ (token nội bộ) | UC10, UC12 | Tạo vận đơn khi đơn được xác nhận | order_id, order_code, user_id, recipient, address, fee, items_count | 201 \| 200 (đã có) \| 200 (dấu đã hủy → bỏ qua) | — | UNIQUE order_id | Order (outbox) |
 | `POST` | `/internal/shipments/{order_id}/cancel` | Nội bộ (token nội bộ) | UC14, UC21 | Hủy vận đơn READY_TO_SHIP (dấu đã hủy nếu chưa có) | — | 200 | 409 ALREADY_PICKED_UP (cảnh báo) | UNIQUE order_id | Order (outbox) |
 | `POST` | `/internal/shipments/{order_id}/returned` | Nội bộ (token nội bộ) | UC23 | Ghi RETURNED sau khi Order nhận hàng hoàn | — | 200 | 409 NOT_READY | Trạng thái | Order (outbox) |
+
+Gateway giới hạn tra cứu công khai ở 60 yêu cầu/phút theo IP kết nối, cho phép burst 12. Đường dẫn tương thích `/api/v1/shipments/track/{tracking_code}` dùng cùng giới hạn và cùng dữ liệu công khai. Mô tả công khai lấy từ trạng thái chuẩn. Dữ liệu vị trí do Admin nhập chỉ có ở chi tiết đã phân quyền.
 
 ### 2.6. Notification Service (`notification-service`, 4 endpoint)
 

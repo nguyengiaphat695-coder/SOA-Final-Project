@@ -1,0 +1,9 @@
+# Use only with the P6-05 isolation and test overlays, an explicit test env file and --profile test.
+services:
+  shipping-service:
+    ports:
+      - "127.0.0.1:${P606_SHIPPING_PORT:-18484}:8004"
+  order-service:
+    environment:
+      OUTBOX_DESTINATIONS: catalog,notification,payment,shipping
+      OUTBOX_ALLOW_DISABLED_CONSUMERS: "false"

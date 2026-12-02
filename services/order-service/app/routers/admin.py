@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app import orders
+from app import fulfillment, orders
 from app.database import get_db
 from app.security import require_admin
 from app.vouchers import COLUMNS as VOUCHER_COLUMNS
@@ -22,13 +22,29 @@ class AdminCancel(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
 
 
+class ReturnLine(BaseModel):
+    book_id: uuid.UUID
+    restock_qty: int = Field(ge=0, le=99, strict=True)
+    write_off_qty: int = Field(ge=0, le=99, strict=True)
+
+
+class ReturnInspection(BaseModel):
+    lines: list[ReturnLine] = Field(min_length=1, max_length=100)
+
+
+@router.post("/orders/{order_id}/return-inspection")
+async def return_inspection(order_id: uuid.UUID, body: ReturnInspection, admin: Principal = Depends(require_admin),
+                            db=Depends(get_db)):
+    return await fulfillment.inspect_return(db, order_id, body.lines, admin.user_id)
+
+
 @router.get("/orders/summary")
 async def summary(_: Principal = Depends(require_admin), db=Depends(get_db)) -> dict:
     return await orders.summary(db)
 
 
 @router.get("/orders")
-async def admin_orders(status: str | None = Query(default=None, max_length=20), queue: Literal["to_pack", "failed"] | None = None,
+async def admin_orders(status: str | None = Query(default=None, max_length=20), queue: Literal["to_pack", "failed", "returning"] | None = None,
                        q: str | None = Query(default=None, max_length=40), page: int = Query(default=1, ge=1),
                        size: int = Query(default=20, ge=1, le=100), _: Principal = Depends(require_admin), db=Depends(get_db)) -> dict:
     return await orders.list_orders(db, status=status, queue=queue, q=q, page=page, size=size, admin=True)

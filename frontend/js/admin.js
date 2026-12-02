@@ -14,13 +14,14 @@ import {
 } from "./ui.js";
 
 const SHIPMENT_NEXT = {
-  READY_TO_SHIP: [{ status: "PICKED_UP", label: "Đã lấy hàng" }],
+  READY_TO_SHIP: [{ status: "PICKED_UP", label: "Bàn giao cho đơn vị vận chuyển" }],
   PICKED_UP: [{ status: "IN_TRANSIT", label: "Đang trung chuyển" }],
   IN_TRANSIT: [{ status: "OUT_FOR_DELIVERY", label: "Đang giao hàng" }],
   OUT_FOR_DELIVERY: [
     { status: "DELIVERED", label: "Giao thành công" },
-    { status: "RETURNED", label: "Hoàn hàng" },
+    { status: "DELIVERY_FAILED", label: "Giao thất bại / khách từ chối" },
   ],
+  DELIVERY_FAILED: [{ status: "OUT_FOR_DELIVERY", label: "Giao lại" }],
 };
 
 let categories = [];
@@ -272,7 +273,7 @@ async function loadAdminOrders() {
   const statusFilter = document.getElementById("admin-order-status").value;
   const qs = new URLSearchParams({ page: String(pageState.orders), size: "10" });
   if (q) qs.set("q", q);
-  if (statusFilter === "to_pack" || statusFilter === "failed") qs.set("queue", statusFilter);
+  if (["to_pack", "failed", "returning"].includes(statusFilter)) qs.set("queue", statusFilter);
   else if (statusFilter) qs.set("status", statusFilter);
 
   const data = await apiFetch(`/api/v1/admin/orders?${qs.toString()}`);
@@ -368,7 +369,20 @@ async function loadAdminOrders() {
           <div class="p-3 text-xs flex justify-between"><span>Tiền sách ${formatVnd(order.subtotal)} − giảm ${formatVnd(order.discount_amount)} + phí ${formatVnd(order.shipping_fee)}</span><strong class="text-[#C92127]">${formatVnd(order.total_amount)}</strong></div>
         </div>
         ${d.voucher ? `<div class="text-xs">Voucher <strong>${escapeHtml(d.voucher.voucher_code)}</strong>: ${formatVnd(d.voucher.discount_amount)} (${escapeHtml(d.voucher.status)})</div>` : ""}
-        ${(d.refund_requests || []).map((r) => `<div class="text-xs">Yêu cầu hoàn ${formatVnd(r.amount)}: <strong>${escapeHtml(r.status)}</strong></div>`).join("")}
+        ${(d.refund_requests || []).map((r) => `<div class="text-xs">Hoàn tiền mô phỏng ${formatVnd(r.amount)}: <strong>${escapeHtml(r.status)}</strong></div>`).join("")}
+        ${order.status === "RETURNING" ? `
+          <form id="return-inspection" class="border border-gray-200 rounded-xl p-3 space-y-2">
+            <h4 class="font-bold text-sm">Kiểm tra hàng hoàn</h4>
+            ${d.items.map((i) => `<label class="flex flex-wrap justify-between gap-2 items-center text-xs">
+              <span>${escapeHtml(i.title_snapshot)} · ${i.quantity} cuốn</span>
+              <span>Số sách còn bán được
+                <input class="w-16 p-1 border rounded" type="number" min="0" max="${i.quantity}" required
+                  data-book-id="${escapeHtml(i.book_id)}" data-quantity="${i.quantity}" />
+              </span>
+            </label>`).join("")}
+            <p class="text-xs text-gray-600">Các cuốn còn lại được ghi nhận là sách hỏng.</p>
+            <button type="submit" class="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold">Xác nhận nhận hàng hoàn</button>
+          </form>` : ""}
         <div>
           <div class="text-xs font-extrabold text-gray-800 mb-1">Lịch sử trạng thái</div>
           <ol class="text-xs space-y-1">${d.history.map((h) => `<li>${escapeHtml(formatDateTime(h.created_at))} · ${escapeHtml(h.from_status || "—")} → <strong>${escapeHtml(h.to_status)}</strong> · ${escapeHtml(h.actor_type)}${h.reason ? ` · ${escapeHtml(h.reason)}` : ""}</li>`).join("")}</ol>
@@ -379,6 +393,29 @@ async function loadAdminOrders() {
           <tbody>${(d.outbox || []).map((e) => `<tr class="border-t border-gray-100"><td>${e.aggregate_seq}</td><td>${escapeHtml(e.destination)}</td><td>${escapeHtml(e.event_type)}</td><td><strong>${escapeHtml(e.status)}</strong> (${e.attempts})</td><td class="text-gray-500">${escapeHtml(e.last_error || "")}</td></tr>`).join("")}</tbody></table>
         </div>
       `;
+      document.getElementById("return-inspection")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const submit = form.querySelector("button[type=submit]");
+        const lines = Array.from(form.querySelectorAll("[data-book-id]"), (input) => ({
+          book_id: input.dataset.bookId,
+          restock_qty: input.valueAsNumber,
+          write_off_qty: Number(input.dataset.quantity) - input.valueAsNumber,
+        }));
+        submit.disabled = true;
+        try {
+          await apiFetch(`/api/v1/admin/orders/${encodeURIComponent(order.id)}/return-inspection`, {
+            method: "POST", body: JSON.stringify({ lines }),
+          });
+          document.getElementById("admin-order-modal").classList.add("hidden");
+          showToast("Đã ghi nhận kiểm tra hàng hoàn");
+          await Promise.allSettled([loadAdminOrders(), loadAdminShipments(), loadAdminBooks(), loadFulfillmentPayments()]);
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          submit.disabled = false;
+        }
+      });
       document.getElementById("admin-order-modal").classList.remove("hidden");
     });
   });
@@ -488,7 +525,7 @@ async function loadAdminShipments() {
   if (q) qs.set("q", q);
   if (statusFilter) qs.set("status", statusFilter);
 
-  const data = await apiFetch(`/api/v1/shipments/admin/all?${qs.toString()}`);
+  const data = await apiFetch(`/api/v1/admin/shipments?${qs.toString()}`);
   document.getElementById("kpi-shipments").textContent = String(data.total);
   const tbody = document.getElementById("admin-shipments-tbody");
 
@@ -529,23 +566,30 @@ async function loadAdminShipments() {
       if (!s) return;
       const opts = SHIPMENT_NEXT[s.status] || [];
       document.getElementById("as-ship-id").value = s.id;
+      document.getElementById("as-attempt").value = String(s.failed_attempt_count + 1);
       document.getElementById("as-ship-code").textContent = s.tracking_code;
       document.getElementById("as-status").innerHTML = opts
         .map((o) => `<option value="${o.status}">${o.status} — ${o.label}</option>`)
         .join("");
-      document.getElementById("as-location").value = `Kho trung chuyển ${s.province}`;
-      document.getElementById("as-desc").value = `Cập nhật trạng thái vận đơn ${s.tracking_code}`;
+      document.getElementById("as-location").value = "";
+      document.getElementById("as-failure").value = "";
+      updateFailureField();
       document.getElementById("admin-ship-modal").classList.remove("hidden");
     });
   });
 
   tbody.querySelectorAll(".btn-as-history").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const s = data.items.find((x) => x.id === btn.dataset.shipHistory);
       if (!s) return;
-      document.getElementById("ao-modal-title").textContent = `Hành trình ${s.tracking_code}`;
-      document.getElementById("ao-modal-body").innerHTML = renderTrackingTimeline(s.tracking_events);
-      document.getElementById("admin-order-modal").classList.remove("hidden");
+      try {
+        const shipment = await apiFetch(`/api/v1/shipments/by-order/${encodeURIComponent(s.order_id)}`);
+        document.getElementById("ao-modal-title").textContent = `Hành trình ${s.tracking_code}`;
+        document.getElementById("ao-modal-body").innerHTML = renderTrackingTimeline(shipment.tracking_events);
+        document.getElementById("admin-order-modal").classList.remove("hidden");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
     });
   });
 
@@ -604,6 +648,45 @@ async function loadAdminPayments() {
   }
 }
 
+function updateFailureField() {
+  const failed = document.getElementById("as-status").value === "DELIVERY_FAILED";
+  document.getElementById("as-failure-field").classList.toggle("hidden", !failed);
+  document.getElementById("as-failure").required = failed;
+}
+
+async function loadFulfillmentPayments() {
+  const codList = document.getElementById("admin-cod-items");
+  const refundList = document.getElementById("admin-refund-items");
+  const results = await Promise.allSettled([
+    apiFetch("/api/v1/admin/cod-records?status=COLLECTED&size=100"),
+    apiFetch("/api/v1/admin/refunds?status=REQUESTED&size=100"),
+  ]);
+  if (results[0].status === "fulfilled") {
+    codList.innerHTML = results[0].value.items.map((r) => `
+      <label class="flex items-center gap-2"><input type="checkbox" name="cod_ids" value="${escapeHtml(r.id)}" />
+        <span>${escapeHtml(r.order_code)} · ${formatVnd(r.amount)}</span>
+      </label>`).join("") || "Không có COD chờ đối soát.";
+  } else {
+    codList.textContent = "Chưa tải được danh sách COD.";
+  }
+  if (results[1].status === "fulfilled") {
+    refundList.innerHTML = results[1].value.items.map((r) => `
+      <form data-refund-id="${escapeHtml(r.id)}" class="border-t pt-2 space-y-2">
+        <div class="font-bold">${escapeHtml(r.order_code)} · ${formatVnd(r.amount)}</div>
+        <div class="text-xs text-gray-600">${escapeHtml(r.reason)} · ${escapeHtml(r.attempt_role)}</div>
+        <label class="block text-xs">Mã tham chiếu
+          <input name="reference_no" maxlength="50" required class="block w-full px-2 py-1 border rounded" />
+        </label>
+        <label class="block text-xs">Ghi chú
+          <input name="note" maxlength="500" class="block w-full px-2 py-1 border rounded" />
+        </label>
+        <button type="submit" class="px-3 py-2 rounded-lg bg-gray-800 text-white text-xs font-bold">Xác nhận hoàn tiền mô phỏng</button>
+      </form>`).join("") || "Không có yêu cầu chờ hoàn tiền.";
+  } else {
+    refundList.textContent = "Chưa tải được danh sách yêu cầu hoàn tiền.";
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   await sessionReady; // access token is memory-only: restore it from the refresh cookie first
   initLayout();
@@ -616,7 +699,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("admin-panel").classList.remove("hidden");
 
   document.querySelectorAll(".admin-tab").forEach((btn) => {
-    btn.addEventListener("click", () => switchAdminTab(btn.dataset.adminTab));
+    btn.addEventListener("click", () => {
+      switchAdminTab(btn.dataset.adminTab);
+      if (btn.dataset.adminTab === "payments") loadFulfillmentPayments();
+    });
   });
 
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -775,23 +861,78 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  document.querySelectorAll("[data-refresh-fulfillment]").forEach((btn) => {
+    btn.addEventListener("click", loadFulfillmentPayments);
+  });
+  document.getElementById("admin-cod-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const cod_ids = data.getAll("cod_ids");
+    if (!cod_ids.length) {
+      showToast("Chọn ít nhất một bản ghi đã thu COD", "error");
+      return;
+    }
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      const result = await apiFetch("/api/v1/admin/cod-records/settle", {
+        method: "POST", body: JSON.stringify({ cod_ids, settlement_ref: data.get("settlement_ref") }),
+      });
+      showToast(`Đã đối soát ${result.settled.length} bản ghi · Bỏ qua ${result.skipped.length}`);
+      form.reset();
+      await loadFulfillmentPayments();
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  document.getElementById("admin-refund-items").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const data = new FormData(form);
+    const submit = form.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      await apiFetch(`/api/v1/admin/refunds/${encodeURIComponent(form.dataset.refundId)}/complete`, {
+        method: "POST", body: JSON.stringify({ reference_no: data.get("reference_no"), note: data.get("note") }),
+      });
+      showToast("Đã ghi nhận hoàn tiền mô phỏng");
+      await Promise.allSettled([loadFulfillmentPayments(), loadAdminOrders()]);
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.getElementById("as-status").addEventListener("change", updateFailureField);
   document.getElementById("admin-ship-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const shipId = document.getElementById("as-ship-id").value;
+    const status = document.getElementById("as-status").value;
+    const endpoint = `/api/v1/admin/shipments/${encodeURIComponent(shipId)}`;
+    const submit = e.currentTarget.querySelector("button[type=submit]");
+    submit.disabled = true;
     try {
-      await apiFetch(`/api/v1/shipments/admin/${encodeURIComponent(shipId)}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status: document.getElementById("as-status").value,
-          location: document.getElementById("as-location").value.trim(),
-          description: document.getElementById("as-desc").value.trim(),
-        }),
-      });
+      if (status === "PICKED_UP") {
+        await apiFetch(`${endpoint}/handover`, { method: "POST" });
+      } else {
+        const body = { status, location: document.getElementById("as-location").value.trim() || null };
+        if (["OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(status)) {
+          body.delivery_attempt_no = Number(document.getElementById("as-attempt").value);
+        }
+        if (status === "DELIVERY_FAILED") body.failure_reason = document.getElementById("as-failure").value;
+        await apiFetch(`${endpoint}/events`, { method: "POST", body: JSON.stringify(body) });
+      }
       document.getElementById("admin-ship-modal").classList.add("hidden");
       showToast("Đã cập nhật chặng vận đơn & đồng bộ sang Order Service");
       await Promise.allSettled([loadAdminShipments(), loadAdminOrders(), loadAdminPayments(), loadAdminBooks()]);
     } catch (err) {
       showToast(err.message || "Không thể cập nhật vận đơn", "error");
+    } finally {
+      submit.disabled = false;
     }
   });
 

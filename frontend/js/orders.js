@@ -72,17 +72,17 @@ function renderShipmentBox(shipment) {
           <div class="font-mono font-extrabold text-gray-900 mt-0.5">${escapeHtml(shipment.tracking_code)}</div>
         </div>
         <div>
-          <div class="text-gray-400">Trạng thái vận chuyển</div>
+          <div class="text-gray-400">Trạng thái vận chuyển mô phỏng</div>
           <div class="mt-0.5">${renderBadge(shipment.status, "shipment")}</div>
         </div>
         <div>
-          <div class="text-gray-400">Đơn vị &amp; Dự kiến</div>
-          <div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(shipment.carrier_name)} &bull; ${formatDate(shipment.estimated_delivery_date)}</div>
+          <div class="text-gray-400">Tỉnh/thành &amp; ngày giao dự kiến</div>
+          <div class="font-semibold text-gray-800 mt-0.5">${escapeHtml(shipment.province)} &bull; ${formatDate(shipment.estimated_delivery_date)}</div>
         </div>
       </div>
       <div>
         <div class="text-xs font-extrabold text-gray-800 uppercase tracking-wide mb-3">Lịch sử hành trình</div>
-        ${renderTrackingTimeline(shipment.tracking_events)}
+        ${renderTrackingTimeline(shipment.events || shipment.tracking_events)}
       </div>
     </div>
   `;
@@ -98,10 +98,10 @@ async function lookupTrackingCode(code) {
   resultBox.classList.remove("hidden");
   resultBox.innerHTML = `<div class="text-xs text-gray-500">Đang tra cứu vận đơn ${escapeHtml(trimmed)}...</div>`;
   try {
-    const shipment = await apiFetch(`/api/v1/shipments/track/${encodeURIComponent(trimmed)}`);
+    const shipment = await apiFetch(`/api/v1/tracking/${encodeURIComponent(trimmed)}`);
     resultBox.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div class="text-sm font-bold text-gray-900">Đơn hàng: <span class="font-mono">${escapeHtml(shipment.order_code)}</span> &bull; Người nhận: ${escapeHtml(shipment.recipient_name)}</div>
+        <div class="text-sm font-bold text-gray-900">Kết quả tra cứu vận đơn</div>
         <button id="btn-close-track-box" type="button" class="text-xs text-gray-500 hover:text-gray-800 font-bold">Ẩn</button>
       </div>
       ${renderShipmentBox(shipment)}
@@ -155,9 +155,9 @@ async function openOrderDetailModal(orderId) {
         <div>Phương thức: <strong>${escapeHtml(order.payment_method)}</strong> · Trạng thái: <strong>${escapeHtml(order.payment_status)}</strong></div>
         ${data.voucher ? `<div>Voucher <strong>${escapeHtml(data.voucher.voucher_code)}</strong>: giảm ${formatVnd(data.voucher.discount_amount)} (${escapeHtml(data.voucher.status)})</div>` : ""}
         ${(data.refund_requests || []).map((r) => `<div>Yêu cầu hoàn ${formatVnd(r.amount)}: ${escapeHtml(r.status)} (hoàn tiền mô phỏng)</div>`).join("")}
-        <div class="text-gray-500">Vận đơn được tạo khi Shipping mở ở giai đoạn P6-06.</div>
       </div>
     </div>
+    <section id="order-shipment" class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-xs" aria-live="polite">Đang tải vận đơn…</section>
     <div class="border border-gray-200 rounded-xl overflow-hidden">
       <div class="bg-gray-50 px-4 py-2.5 text-xs font-extrabold text-gray-700 border-b border-gray-200">Sản phẩm trong đơn</div>
       <div class="divide-y divide-gray-100">
@@ -185,6 +185,13 @@ async function openOrderDetailModal(orderId) {
   `;
   bindFallbackImages(bodyEl);
   bodyEl.querySelector("[data-pay-order]")?.addEventListener("click", (event) => payOrder(event.currentTarget));
+  const shipmentBox = bodyEl.querySelector("#order-shipment");
+  try {
+    const shipment = await apiFetch(`/api/v1/shipments/by-order/${encodeURIComponent(orderId)}`);
+    shipmentBox.innerHTML = renderShipmentBox(shipment);
+  } catch (err) {
+    shipmentBox.textContent = err.status === 404 ? "Vận đơn chưa được tạo." : "Chưa tải được vận đơn. Vui lòng thử lại.";
+  }
 }
 
 function openCancelModal(orderId, orderCode) {
@@ -369,7 +376,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   await loadMyOrders();
-  const openOrderId = params.get("order_id");
+  const openOrderId = params.get("order_id") || params.get("id");
   if (openOrderId) {
     openOrderDetailModal(openOrderId);
   }

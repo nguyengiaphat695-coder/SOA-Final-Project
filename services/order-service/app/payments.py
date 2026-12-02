@@ -58,9 +58,38 @@ async def receive(db, order_id, event):
         order = await orders._load(db, order_id, lock=True)
         if not order or (event.order_id is not None and event.order_id != order_id):
             raise ApiError(409, "NOT_READY", "Không tìm thấy đơn của sự kiện thanh toán")
+        if event.type == "REFUND_COMPLETED":
+            return {"result": await complete_refund(db, order, event)}
         if event.type != "ATTEMPT_PAID":
             return {"result": "ACKNOWLEDGED"}
         return {"result": await record_paid_attempt(db, order, event.attempt_id, event.amount, event.evidence)}
+
+
+async def complete_refund(db, order, event):
+    if event.evidence != "ADMIN" or event.refund_id is None:
+        raise ApiError(422, "INVALID_PAYMENT_EVIDENCE", "Thiếu bằng chứng hoàn tiền từ Admin")
+    args = {"a": event.attempt_id, "o": order["id"], "at": event.occurred_at, "amount": event.amount}
+    request = (await db.execute(text("""
+        SELECT amount,status FROM order_refund_requests WHERE attempt_id=:a AND order_id=:o
+    """), args)).mappings().first()
+    if request is None or request["amount"] != event.amount:
+        raise ApiError(409, "NOT_READY", "Yêu cầu hoàn tiền chưa khớp với đơn")
+    if request["status"] == "COMPLETED":
+        return "ALREADY_COMPLETED"
+    await db.execute(text("""
+        UPDATE order_refund_requests SET status='COMPLETED',completed_at=:at WHERE attempt_id=:a AND order_id=:o
+    """), args)
+    await db.execute(text("""
+        UPDATE orders SET payment_status='REFUNDED',updated_at=now()
+        WHERE id=:o AND (counted_attempt_id=:a OR (counted_attempt_id IS NULL AND NOT EXISTS (
+            SELECT 1 FROM order_refund_requests WHERE order_id=:o AND status='REQUESTED'
+        )))
+    """), args)
+    mail = events.mail(order, "REFUND_COMPLETED")
+    mail["event_key"] += f":{event.attempt_id}"
+    mail["template_data"]["total"] = event.amount
+    await events.emit(db, order["id"], "REFUND_COMPLETED", "notification", mail)
+    return "COMPLETED"
 
 
 async def retry(db, order_id, user_id, key, ip):

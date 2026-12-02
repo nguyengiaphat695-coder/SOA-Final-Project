@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from bookstore_shared.errors import ApiError, error_body
+from bookstore_shared.errors import ApiError, error_body, safe_validation_errors
 
 
 class AppException(Exception):
@@ -30,8 +30,9 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = safe_validation_errors(exc.errors())
         return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                            content=error_body("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", exc.errors(), exc.errors()))
+                            content=error_body("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", errors, errors))
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:

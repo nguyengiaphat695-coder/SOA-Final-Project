@@ -1,6 +1,6 @@
 # BookStore3P — Tiến độ dự án
 
-> Cập nhật lần cuối: 02/12/2026 (tương thích endpoint P6-05). Nguồn quyết định: [`DESIGN_REVIEW_GATE.md`](DESIGN_REVIEW_GATE.md) (mục 0). Kế hoạch: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
+> Cập nhật lần cuối 02/12/2026 theo quyết định nghiệm thu P6-06 của Architect. [Quyết định thiết kế](DESIGN_REVIEW_GATE.md) · [Kế hoạch](IMPLEMENTATION_PLAN.md)
 
 ## 1. Trạng thái các phase
 
@@ -13,7 +13,7 @@
 | 04 | ERD (`ERD_SPECIFICATION.md`, sơ đồ ERD) | **PASS ở mức thiết kế** | 01/12/2026 |
 | 05 | Kiến trúc Microservices, API (`MICROSERVICES_ARCHITECTURE.md`, `API_SPECIFICATION.md`) | **PASS ở mức thiết kế** | 01/12/2026 |
 | Gate | Design Review Gate (`DESIGN_REVIEW_GATE.md`) | **PASS để bắt đầu P6-00** | 01/12/2026 |
-| 06 | Triển khai theo giai đoạn P6-00 … P6-10 | P6-00: **CONDITIONAL PASS** (AC-MIG-01 chưa đạt). P6-01: **PASS**. P6-02: **CONDITIONAL PASS** (`b6fc42f`). P6-03: **PASS** ở dev/demo (`1766d8b`), legacy **PARTIAL**. P6-04: **CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED**. P6-05: **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect) | 02/12/2026 |
+| 06 | Triển khai theo giai đoạn P6-00 … P6-10 | P6-00: **CONDITIONAL PASS** (AC-MIG-01 chưa đạt). P6-01: **PASS**. P6-02: **CONDITIONAL PASS** (`b6fc42f`). P6-03: **PASS** ở dev/demo (`1766d8b`), legacy **PARTIAL**. P6-04: **CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED**. P6-05 và P6-06: **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect) | 02/12/2026 |
 
 ## 2. Baseline thiết kế đã đóng băng
 
@@ -37,14 +37,15 @@ V00–V03 và Gmail SMTP xác thực/xác nhận thanh toán qua HTTPS có bằn
 | P6-03 Catalog & Inventory | **PASS** trong phạm vi development/demo (Architect, 01/12/2026); catalog legacy migration **PARTIAL**; đóng với khóa ISBN mở rộng và đồng bộ `GET /api/v1/admin/authors`; hồi quy 268 test | `catalog_db` `0003_contract`: DB mới khớp ERD trừ 2 cột deprecated; bản sao legacy **dừng đúng điều kiện** (64 ISBN sai, 42 biến động cũ chưa đối chiếu), dữ liệu giữ nguyên → **PARTIAL**. Seed demo 26 ấn bản ISBN có nguồn (Open Library); bảng đối chiếu ISBN legacy chờ duyệt. UC07/17/18/19, S1/S2/A2, API chuyển tiếp cho Order baseline. REPRO-09 `[10, 8, 8, 8, 10]`; 20 lệnh giữ ∥ tồn 5 → đúng 5. Hồi quy **267 passed, 0 skip**. AC-MIG-01 vẫn NOT PASSED. Chi tiết: [`P6_03_VERIFICATION_REPORT.md`](P6_03_VERIFICATION_REPORT.md) |
 | P6-04 Cart, Voucher, Order Saga | **CONDITIONAL PASS — DEVELOPMENT PHASE CLOSED** (Architect, 01/12/2026) | D-47, D-48, G-05, AC-OBX-02/03 với consumer hoạt động và AC-CHK-05 **PASS** trong phạm vi kiểm chứng. Hồi quy **337 PASS, 1 FAIL, 0 SKIP, 6 XFAIL**. Kiểm tập trung **42/42**, Cart **7/7** sau sửa đồng bộ test, lặp ca đồng thời **3/3**, Gateway **10/10**, Outbox **24/24**. Giữ log 329 PASS trước review. [Báo cáo P6-04](P6_04_VERIFICATION_REPORT.md) |
 | P6-05 Payment và VNPay | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | Hai giao dịch Sandbox PAY/IPN/Return thành công, V03 hủy đạt, Gmail qua HTTPS đạt. Full regression 459 collected, 450 PASS, 7 FAIL, 2 strict XFAIL thuộc Shipping, exit 1. Targeted rerun 7/7 PASS, exit 0. QueryDR thực tế BLOCKED, `VNPAY_QUERYDR_TRUSTED=false`. [Báo cáo nghiệm thu](P6_05_FINAL_ACCEPTANCE_REPORT.md) |
-| P6-06 … P6-10 | Chưa bắt đầu | Shipping, thu COD và hoàn tất hoàn tiền thuộc P6-06 |
+| P6-06 Shipping, COD và Refund | **CONDITIONAL PASS — DEVELOPMENT/DEMO CLOSED** (Architect, 02/12/2026) | UC08, UC22, UC23, UC25, UC26. Hồi quy tập trung 58 PASS, 1 FAIL do sắp xếp log tồn theo UUID, exit 1. Rerun 13/13 PASS, exit 0, gồm hai ca Shipping trước đây strict XFAIL. Schema 5/5, Chrome 3/3. Shipping `0003_contract` chặn upgrade trên bản sao có lịch sử. [Báo cáo P6-06](P6_06_VERIFICATION_REPORT.md) |
+| P6-07 … P6-10 | Chưa bắt đầu | Điều kiện P6-10 theo bảng dưới |
 
 | Điều kiện còn mở | Theo dõi và kiểm lại |
 |---|---|
 | P6-00: AC-MIG-01 **NOT PASSED** | Nghiệm thu tổng thể trên bản sao legacy ở P6-10. |
 | P6-02: Gmail và HTTPS | Mẫu localhost lịch sử ở mục 5. P6-05 xác minh thêm link xác thực qua ngrok và email xác nhận thanh toán thật. Kiểm thiết bị và tình huống còn lại ở P6-10. |
 | P6-03: migration legacy **PARTIAL** | Đối chiếu ISBN, dữ liệu đơn và biến động tồn trước khi nâng cấp bản sao. |
-| P6-04: Payment/Shipping và các AC phụ thuộc | Kiểm consumer thật và FIFO toàn aggregate khi đủ consumer ở P6-05/06. Xử lý sáu `XFAIL(strict)` theo kế hoạch. |
+| P6-04: Payment/Shipping và các AC phụ thuộc | Kiểm consumer Payment và Shipping theo P6-05/06. P6-10 nghiệm thu FIFO toàn aggregate trên môi trường tích hợp. |
 | P6-10: nghiệm thu tích hợp | Tắt ngoại lệ D-47, bật toàn bộ consumer và kiểm FIFO toàn aggregate. |
 | P6-05: QueryDR, legacy và sơ đồ | Chuyển sang P6-10. O-06 và AC-RCN-05 còn mở. Xác nhận endpoint, quyền merchant, IP máy chủ và phản hồi có chữ ký, đủ binding trước khi xét bật trust. AC-MIG-01 NOT PASSED do hai COD PAID thiếu bằng chứng Shipping. Cần đối soát và diễn tập trên bản sao đã duyệt, xuất và kiểm trực quan ERD-00/ERD-04, SEQ-04 và hai PDF. |
 

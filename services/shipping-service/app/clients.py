@@ -1,34 +1,41 @@
-import uuid
-import httpx
-from fastapi import status
+"""S7/S8 use the shared timeouts and callers from the approved contracts."""
+from datetime import datetime
+
 from app.config import get_settings
-from app.exceptions import AppException
-from bookstore_shared.request_context import get_request_id, new_request_id
+from bookstore_shared.contracts import S7_HANDOVER, S8_SHIPPING_EVENT
+from bookstore_shared.errors import ApiError
+from bookstore_shared.http_client import InternalClient
+
+settings = get_settings()
+client = InternalClient("shipping-service", settings.internal_service_token)
 
 
-async def sync_order_delivery_result(order_id: uuid.UUID, delivery_status: str) -> None:
-    settings = get_settings()
-    url = f"{settings.order_service_url}/internal/orders/{order_id}/delivery-result"
-    headers = {"X-Internal-Token": settings.internal_service_token, "X-Service-Name": "shipping-service",
-               "X-Request-ID": get_request_id() or new_request_id()}
-    timeout = httpx.Timeout(8.0, connect=3.0)
-
+async def order_request(contract, order_id, operation, data):
+    url = f"{settings.order_service_url.rstrip('/')}/internal/orders/{order_id}/{operation}"
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.post(url, json={"status": delivery_status}, headers=headers)
-    except httpx.TimeoutException:
-        raise AppException(status.HTTP_504_GATEWAY_TIMEOUT, "ORDER_SERVICE_TIMEOUT", "Order Service phản hồi quá thời gian chờ")
-    except httpx.RequestError:
-        raise AppException(status.HTTP_503_SERVICE_UNAVAILABLE, "ORDER_SERVICE_UNAVAILABLE", "Không thể kết nối tới Order Service")
+        reply = await client.call(contract, "POST", url, json=data, upstream="Order")
+    except ApiError as exc:
+        raise ApiError(503, "ORDER_UNAVAILABLE", "Order tạm thời không phản hồi") from exc
+    if reply.status_code == 409:
+        error = reply.body.get("error", {}) if isinstance(reply.body, dict) else {}
+        raise ApiError(409, error.get("code", "INVALID_TRANSITION"), error.get("message", "Order từ chối cập nhật"))
+    if reply.status_code != 200 or not isinstance(reply.body, dict):
+        raise ApiError(503, "ORDER_UNAVAILABLE", "Order trả phản hồi không hợp lệ")
+    return reply.body
 
-    if response.status_code >= 500:
-        raise AppException(status.HTTP_502_BAD_GATEWAY, "ORDER_SERVICE_ERROR", "Order Service gặp lỗi khi đồng bộ giao hàng")
-    if response.status_code >= 400:
-        detail = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
-        err = detail.get("error", {}) if isinstance(detail, dict) else {}
-        raise AppException(
-            response.status_code,
-            err.get("code", "ORDER_SYNC_FAILED"),
-            err.get("message", "Không thể đồng bộ trạng thái đơn hàng"),
-            err.get("details"),
-        )
+
+async def handover(order_id, shipment_id):
+    answer = await order_request(S7_HANDOVER, order_id, "handover", {"shipment_id": str(shipment_id)})
+    if answer.get("accepted") is not True:
+        raise ApiError(503, "ORDER_UNAVAILABLE", "Order chưa xác nhận bàn giao")
+
+
+async def shipping_event(order_id, state, at):
+    answer = await order_request(S8_SHIPPING_EVENT, order_id, "shipping-events", {"type": state, "occurred_at": at.isoformat()})
+    try:
+        recorded_at = datetime.fromisoformat(answer["occurred_at"])
+        if answer.get("status") == state and recorded_at.utcoffset() is not None:
+            return recorded_at
+    except (KeyError, ValueError, TypeError):
+        pass
+    raise ApiError(503, "ORDER_UNAVAILABLE", "Order chưa xác nhận trạng thái giao hàng")

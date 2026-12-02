@@ -1,5 +1,5 @@
 """Shipping quote (P6-04): S3 `POST /internal/shipping-quotes` for the Order Saga and the public estimate
-`GET /api/v1/shipping/quote`. Read-only, computed from configuration (app/pricing.py); the rest of Shipping is P6-06."""
+`GET /api/v1/shipping/quote`. Read-only, computed from configuration (app/pricing.py)."""
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 

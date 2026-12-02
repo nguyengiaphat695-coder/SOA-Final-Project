@@ -84,6 +84,8 @@ async def list_orders(db, *, user_id=None, status=None, page=1, size=20, admin=F
         where.append("status = 'CONFIRMED'")
     elif queue == "failed":
         where.append("status = 'FAILED'")
+    elif queue == "returning":
+        where.append("status = 'RETURNING'")
     if q:
         where.append("order_code ILIKE :q")
         params["q"] = f"%{q.strip()}%"

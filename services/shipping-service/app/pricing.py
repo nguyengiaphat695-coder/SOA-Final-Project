@@ -38,11 +38,3 @@ def quote(province: str, item_count: int, subtotal_after_discount: int) -> dict 
     fee = 0 if free else z["base"] + max(0, item_count - 3) * z["extra"]
     return {"zone": zone, "fee": fee, "free_shipping": free, "eta_days": {"min": z["eta"][0], "max": z["eta"][1]},
             "province": canonical(province)}
-
-
-def calculate_shipping_quote(province: str, item_count: int, subtotal: int) -> tuple[str, int, bool, str, int]:
-    """Baseline signature kept for the baseline shipment code (unused by the target flow); unknown names -> zone 3."""
-    q = quote(province, item_count, subtotal) or {"zone": "ZONE_3_FAR", "fee": 0 if subtotal >= FREE_SHIPPING_THRESHOLD else
-                                                   ZONES["ZONE_3_FAR"]["base"] + max(0, item_count - 3) * ZONES["ZONE_3_FAR"]["extra"],
-                                                   "free_shipping": subtotal >= FREE_SHIPPING_THRESHOLD, "eta_days": {"min": 3, "max": 5}}
-    return q["zone"], q["fee"], q["free_shipping"], f"{q['eta_days']['min']} - {q['eta_days']['max']} ngày", q["eta_days"]["max"]

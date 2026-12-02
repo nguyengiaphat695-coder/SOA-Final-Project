@@ -146,6 +146,7 @@ services:
     environment:
       SERVICE_NAME: shipping-service
       SERVICE_PORT: 8004
+      MIGRATION_EXPECTED_DB: ${SHIPPING_DB_NAME:-shipping_db}
       DATABASE_URL: postgresql+asyncpg://${SHIPPING_DB_USER:-shipping_user}:${SHIPPING_DB_PASSWORD:?Missing in .env, run infra/scripts/generate-env}@postgres:5432/${SHIPPING_DB_NAME:-shipping_db}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Missing in .env, run infra/scripts/generate-env}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}

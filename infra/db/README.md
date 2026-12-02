@@ -112,6 +112,12 @@ Database mới của merchant2 chạy ở `0003_contract`. Kiểm migration test
 
 **AC-MIG-01 NOT PASSED.** Bản sao diễn tập legacy vẫn ở `0002_expand` do hai COD PAID thiếu bằng chứng Shipping được duyệt. Kết quả trên database merchant mới và bộ test không thay thế đối soát liên service. Cổng P6-10 cần bằng chứng Shipping, diễn tập nâng cấp và khôi phục trên bản sao đã duyệt, kèm đối chiếu dữ liệu trước và sau. [Báo cáo nghiệm thu P6-05](../../docs/P6_05_FINAL_ACCEPTANCE_REPORT.md)
 
+### 6.2. Shipping `0003_contract` tại P6-06
+
+Shipping chạy Alembic khi khởi động. Database mới lên schema mục tiêu gồm `shipments` và `tracking_events`. Revision khóa cả hai bảng và chỉ thay schema khi cả hai bảng rỗng. Database baseline có bảng nhưng chưa stamp bị startup từ chối. Baseline có vận đơn hoặc hành trình giữ nguyên revision và dữ liệu khi nâng cấp bị từ chối. Downgrade qua `0003_contract` cũng yêu cầu hai bảng rỗng.
+
+PostgreSQL QA kiểm roundtrip và rollback với fixture baseline có dữ liệu. Kiểm trên bản sao tạm của legacy từ P6-00 xác nhận guard giữ nguyên revision, 13 vận đơn và 23 sự kiện. Cần duyệt cách đối chiếu trạng thái vận đơn với Order/COD, định danh và người thao tác của tracking event, rồi kiểm migration và phục hồi ở P6-10. **AC-MIG-01 NOT PASSED.** [Báo cáo kiểm chứng P6-06](../../docs/P6_06_VERIFICATION_REPORT.md)
+
 ## 7. Quay lui
 
 - Bước mở rộng: `alembic downgrade 0001_baseline` (đã kiểm: schema trở về đúng `0001_baseline`). Downgrade xóa bảng và

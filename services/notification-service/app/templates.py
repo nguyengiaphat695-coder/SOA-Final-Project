@@ -9,7 +9,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, formatdate
 
 SUPPORTED = {"EMAIL_VERIFICATION", "PASSWORD_RESET", "ORDER_PLACED", "ORDER_CANCELLED",
-             "PAYMENT_CONFIRMED", "REFUND_REQUESTED"}
+             "PAYMENT_CONFIRMED", "REFUND_REQUESTED", "SHIPMENT_HANDED_OVER", "REFUND_COMPLETED"}
 TOKEN_TYPES = {"EMAIL_VERIFICATION", "PASSWORD_RESET"}
 
 
@@ -70,15 +70,24 @@ def _order_content(ntf_type: str, name: str, data: dict) -> tuple[str, str, str]
         subject = f"BookStore3P - Yêu cầu hoàn tiền cho đơn {code}"
         intro = f"BookStore3P đã ghi nhận yêu cầu hoàn tiền (mô phỏng) cho đơn {code}."
         extra = "Yêu cầu này chưa chuyển tiền."
+    elif ntf_type == "REFUND_COMPLETED":
+        subject = f"BookStore3P - Đã ghi nhận hoàn tiền mô phỏng cho đơn {code}"
+        intro = f"Yêu cầu hoàn tiền cho đơn {code} đã hoàn tất trong hệ thống demo."
+        extra = "Thao tác mô phỏng. Không có giao dịch chuyển tiền."
+    elif ntf_type == "SHIPMENT_HANDED_OVER":
+        subject = f"BookStore3P - Đã bàn giao đơn hàng {code}"
+        intro = f"Đơn {code} đã được bàn giao để giao hàng mô phỏng."
+        extra = "Bạn có thể theo dõi hành trình trong chi tiết đơn hàng."
     else:
         subject = f"BookStore3P - Đơn hàng {code} đã hủy"
         intro = f"Đơn {code} đã được hủy."
         extra = "Nếu đơn đã thanh toán, khoản tiền sẽ được hoàn theo chính sách hoàn tiền của cửa hàng."
     greeting = f"Xin chào {name}," if name else "Xin chào,"
     total = _vnd(data.get("total"))
-    text = f"{greeting}\n\n{intro}\nTổng tiền: {total}\n{extra}\n\nXem đơn: {url}\n\nBookStore3P"
+    amount_label = "Số tiền hoàn" if ntf_type.startswith("REFUND_") else "Tổng tiền"
+    text = f"{greeting}\n\n{intro}\n{amount_label}: {total}\n{extra}\n\nXem đơn: {url}\n\nBookStore3P"
     h = html.escape
-    body = (f"<p>{h(greeting)}</p><p>{h(intro)}</p><p>Tổng tiền: <b>{h(total)}</b></p><p>{h(extra)}</p>"
+    body = (f"<p>{h(greeting)}</p><p>{h(intro)}</p><p>{amount_label}: <b>{h(total)}</b></p><p>{h(extra)}</p>"
             f'<p><a href="{h(url, quote=True)}">Xem chi tiết đơn hàng</a></p><p>BookStore3P</p>')
     return subject, text, body
 

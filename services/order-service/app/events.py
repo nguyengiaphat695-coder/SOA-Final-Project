@@ -14,15 +14,22 @@ from bookstore_shared.outbox import append_event
 AGG = "ORDER"
 ROUTES = {
     ("catalog", "RELEASE_RESERVATION"): ("POST", "/internal/reservations/{reservation_id}/release"),
+    ("catalog", "CONSUME_RESERVATION"): ("POST", "/internal/reservations/{reservation_id}/consume"),
+    ("catalog", "MARK_DELIVERED"): ("POST", "/internal/reservations/{reservation_id}/delivered"),
+    ("catalog", "RETURN_INSPECTION"): ("POST", "/internal/reservations/{reservation_id}/return-inspection"),
     ("payment", "CREATE_COD"): ("POST", "/internal/cod-records"),
     ("payment", "CANCEL_COD"): ("POST", "/internal/cod-records/{order_id}/cancel"),
+    ("payment", "COLLECT_COD"): ("POST", "/internal/cod-records/{order_id}/collected"),
     ("payment", "REQUEST_REFUND"): ("POST", "/internal/refunds"),
     ("shipping", "CREATE_SHIPMENT"): ("POST", "/internal/shipments"),
     ("shipping", "CANCEL_SHIPMENT"): ("POST", "/internal/shipments/{order_id}/cancel"),
+    ("shipping", "RETURNED_SHIPMENT"): ("POST", "/internal/shipments/{order_id}/returned"),
     ("notification", "ORDER_PLACED"): ("POST", "/internal/notifications"),
     ("notification", "ORDER_CANCELLED"): ("POST", "/internal/notifications"),
     ("notification", "PAYMENT_CONFIRMED"): ("POST", "/internal/notifications"),
     ("notification", "REFUND_REQUESTED"): ("POST", "/internal/notifications"),
+    ("notification", "REFUND_COMPLETED"): ("POST", "/internal/notifications"),
+    ("notification", "SHIPMENT_HANDED_OVER"): ("POST", "/internal/notifications"),
 }
 # A release refused because the goods were already handed over is a final business answer (BR-INV-10): the event
 # leaves the queue as SKIPPED with the reason kept, and an operator warning is logged (never counted as a release).
